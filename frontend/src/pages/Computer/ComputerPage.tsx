@@ -1,7 +1,8 @@
 import { FormEvent, useState } from "react";
 import { AppWindow, FileEdit, FolderOpen, HardDrive, Info, Laptop, Mic, ShieldCheck, Trash2 } from "lucide-react";
 import { friendlyError } from "../../services/api";
-import { isSpeechRecognitionSupported, startListening, stopListening } from "../../services/speechRecognitionService";
+import { executeDesktopCommand } from "../../services/desktopCommandService";
+import { isSpeechRecognitionSupported, requestMicrophonePermission, startListening, stopListening } from "../../services/speechRecognitionService";
 import { loadVoiceSettings, speakJarvis, stopSpeaking } from "../../services/textToSpeechService";
 
 const examples = [
@@ -30,7 +31,11 @@ export function ComputerPage() {
     setListening(false);
     stopListening();
     try {
-      const response = await window.jarvisDesktop.executeLocalCommand(phrase);
+      const response = await executeDesktopCommand(phrase);
+      if (!response) {
+        setResult("Esse pedido não corresponde a uma ação local liberada. Faça a pergunta no Chat para obter uma resposta da IA.");
+        return;
+      }
       const message = response.handled ? response.error || response.message || "Ação concluída." : "Esse pedido não corresponde a uma ação local liberada. Faça a pergunta no Chat para obter uma resposta da IA.";
       setResult(message);
       await speakJarvis(message);
@@ -44,9 +49,14 @@ export function ComputerPage() {
     void run(command);
   }
 
-  function startVoice() {
+  async function startVoice() {
     if (!isSpeechRecognitionSupported()) {
       setResult("O reconhecimento de voz não está disponível. Atualize o WebView2/Windows ou use o campo de texto.");
+      return;
+    }
+    if (!(await requestMicrophonePermission())) {
+      setResult("Permita o microfone na Central de Permissões do JARVIS antes de iniciar a captura.");
+      setListening(false);
       return;
     }
     stopSpeaking();
@@ -57,7 +67,7 @@ export function ComputerPage() {
       onStart: () => setListening(true),
       onEnd: () => setListening(false),
       onTranscript: (transcript) => { setCommand(transcript); void run(transcript); },
-      onError: (message) => { setListening(false); setResult(/permiss[aã]o|not-allowed/i.test(message) ? "O microfone precisa de autorização: clique no ícone do JARVIS na bandeja do Windows, escolha 'Autorizar microfone neste uso do JARVIS' e tente novamente." : message); }
+      onError: (message) => { setListening(false); setResult(/permiss[aã]o|not-allowed/i.test(message) ? "O microfone foi bloqueado pelo Windows ou navegador. Revise Configurações > Privacidade e segurança > Microfone e tente novamente." : message); }
     });
     if (!started) setListening(false);
   }
@@ -86,7 +96,7 @@ export function ComputerPage() {
           <h2 className="flex items-center gap-2 text-lg font-bold text-white"><ShieldCheck size={19} className="text-cyan-300" /> Permissões e limites</h2>
           <ul className="mt-4 space-y-3 text-sm leading-relaxed text-slate-300">
             <li>Atalho global <strong>Ctrl+Shift+J</strong> abre o assistente. Não existe escuta permanente.</li>
-            <li>O microfone exige autorização temporária pelo menu do JARVIS na bandeja do Windows e depois o botão de voz.</li>
+            <li>O microfone exige autorização na Central de Permissões e só captura depois do botão de voz.</li>
             <li>Pastas permitidas: Documentos, Downloads, Área de Trabalho, Imagens, Músicas e Vídeos.</li>
             <li>Exclusões vão para a Lixeira e mostram confirmação nativa. O companion não apaga pastas nem executa comandos de terminal.</li>
             <li>Arquivos novos são texto simples e não substituem um arquivo existente.</li>
