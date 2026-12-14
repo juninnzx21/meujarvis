@@ -172,7 +172,24 @@ export function IntegrationSettingsPage() {
       await player.play();
       const provider = result.headers?.["x-jarvis-tts-provider"];
       setMessage(`Áudio gerado e reproduzido com sucesso${provider ? ` usando ${provider}` : ""}.`);
-    } catch (error) { setMessage(friendlyError(error)); }
+    } catch (error) {
+      // Axios keeps JSON error responses as Blob when responseType is "blob".
+      // Reading it here avoids the misleading generic "Network Error" and
+      // gives the administrator the provider's actionable reason (for example
+      // ElevenLabs HTTP 402 when the account has no active credit).
+      const responseData = (error as { response?: { data?: unknown; status?: number } })?.response?.data as { text?: () => Promise<string> } | undefined;
+      let providerMessage = "";
+      if (responseData && typeof responseData.text === "function") {
+        try {
+          const raw = await responseData.text();
+          const parsed = JSON.parse(raw) as { message?: string };
+          providerMessage = parsed.message || "";
+        } catch {
+          // Keep the normal friendly error below when the response is not JSON.
+        }
+      }
+      setMessage(providerMessage || friendlyError(error));
+    }
     finally { setTtsBusy(""); }
   }
 
