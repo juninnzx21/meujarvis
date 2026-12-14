@@ -30,6 +30,9 @@ export function VoicePage() {
       void process(transcript);
     });
     onError((message) => {
+      conversationModeRef.current = false;
+      setConversationMode(false);
+      stopListening();
       setError(message);
       setStatus("erro");
     });

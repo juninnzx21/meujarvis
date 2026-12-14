@@ -515,3 +515,7 @@ O companion nativo registra o início automático por usuário (`electron.app.JA
 
 Mensagens que mencionam dívida, cobrança ou contas a pagar recebem uma resposta explícita e segura. O JARVIS não converte uma dívida automaticamente em entrada ou saída: solicita credor, valor, vencimento e parcelas enquanto o Controle Financeiro não oferecer uma rota própria para dívidas.
 
+### Voz e resposta no companion — 2026-12-14
+
+Perguntas comuns digitadas ou faladas seguem para o Brain mesmo quando a permissão de controle local ainda está pendente; somente comandos explícitos de abrir, executar, listar ou alterar o PC solicitam essa permissão. Erros de `SpeechRecognition`, inclusive `service-not-allowed` e falhas síncronas de inicialização, encerram o modo de conversa e devolvem o botão para “Ativar conversa por voz”, evitando o estado preso em “Pausar microfone”.
+

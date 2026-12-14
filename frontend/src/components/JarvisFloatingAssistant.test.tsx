@@ -77,6 +77,18 @@ describe("JARVIS floating assistant", () => {
     expect(await screen.findByText("Abri a calculadora.")).toBeInTheDocument();
   });
 
+  it("sends normal questions to the Brain while local control is still pending", async () => {
+    const executeLocalCommand = vi.fn();
+    window.jarvisDesktop = { isDesktop: true, executeLocalCommand, showAssistant: vi.fn(), authorizeMicrophone: vi.fn().mockResolvedValue(true) };
+    render(<JarvisFloatingAssistant />);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir assistente JARVIS" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Mensagem para JARVIS" }), { target: { value: "teste de resposta" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith("/voice/process", { text: "teste de resposta", desktopCompanion: true }));
+    expect(executeLocalCommand).not.toHaveBeenCalled();
+    expect(await screen.findByText("Tudo certo.")).toBeInTheDocument();
+  });
+
   it("authorizes microphone from the explicit voice button before listening", async () => {
     const authorizeMicrophone = vi.fn().mockResolvedValue(true);
     window.jarvisDesktop = { isDesktop: true, executeLocalCommand: vi.fn(), showAssistant: vi.fn(), authorizeMicrophone };
@@ -95,6 +107,7 @@ describe("JARVIS floating assistant", () => {
     await waitFor(() => expect(startListening).toHaveBeenCalledTimes(1));
     act(() => startListening.mock.calls.at(-1)?.[0].onError("Permissao do microfone negada pelo navegador."));
     expect(screen.getByText(/Configurações > Privacidade e segurança > Microfone/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ativar conversa por voz" })).toBeInTheDocument();
   });
 
   it("opens the assistant in immersive full-screen mode", async () => {

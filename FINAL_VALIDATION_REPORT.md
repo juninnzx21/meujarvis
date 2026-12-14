@@ -615,3 +615,11 @@ O frontend também passou a oferecer um diagnóstico agregado sem envio real de 
 - Adicionado teste unitário para a guarda de dívida.
 - O retorno explica os campos necessários e não grava valores no Controle Financeiro atual, que não possui endpoint separado de dívidas.
 
+## Captura de voz e fallback de resposta — 2026-12-14
+
+- Frontend: `npm run validate` aprovado (typecheck, build e 37 testes).
+- Perguntas de texto continuam chegando ao Brain quando o controle local está pendente; comandos locais ainda exigem consentimento.
+- Erros de microfone encerram o modo de conversa e restauram “Ativar conversa por voz”.
+- Deploy público validado: `https://jarvis.juninnzxtec.com.br/` respondeu HTTP 200 e serviu o asset `index-CH-hSmRZ.js` da imagem `20261214-voice`.
+- O reconhecimento pode continuar bloqueado pelo Windows ou pelo navegador até que o usuário habilite o microfone para o JARVIS; isso não é alterado pelo deploy.
+

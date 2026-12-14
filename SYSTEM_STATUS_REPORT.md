@@ -568,3 +568,10 @@ O instalador x64 foi reconstruído e instalado em `E:\jarvis-home-assistant\JARV
 - Nenhum valor de dívida é convertido ou enviado como faturamento sem uma rota própria e confirmação.
 - A sessão continua exigindo `ei jarvis` e rejeitando eventos `fromMe` para evitar loops.
 
+### Correção de captura e resposta — 2026-12-14
+
+- Perguntas normais no companion não ficam bloqueadas pela permissão de controle local; comandos explícitos do PC continuam protegidos por consentimento.
+- Falhas `not-allowed`, `service-not-allowed` ou síncronas do reconhecimento de voz resetam a conversa para o estado de ativação.
+- Frontend validado com typecheck, build e 37 testes; a imagem `juninnzx-jarvis-frontend:20261214-voice` foi publicada na VPS e o rollback anterior permanece preservado.
+- A habilitação do microfone no Windows/navegador continua sendo uma ação do usuário; nenhuma política de privacidade do sistema foi alterada automaticamente.
+

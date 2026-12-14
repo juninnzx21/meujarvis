@@ -71,13 +71,20 @@ export function startListening(options: {
   activeRecognition.onstart = options.onStart;
   activeRecognition.onend = options.onEnd;
   activeRecognition.onerror = (event) => {
-    (options.onError || errorHandler)?.(event.error === "not-allowed" ? "Permissao do microfone negada pelo navegador." : "Nao foi possivel capturar o audio agora.");
+    const denied = event.error === "not-allowed" || event.error === "service-not-allowed";
+    (options.onError || errorHandler)?.(denied ? "Permissao do microfone ou do servico de reconhecimento negada pelo navegador." : "Nao foi possivel capturar o audio agora.");
   };
   activeRecognition.onresult = (event) => {
     const transcript = event.results?.[0]?.[0]?.transcript || "";
     (options.onTranscript || transcriptHandler)?.(transcript);
   };
-  activeRecognition.start();
+  try {
+    activeRecognition.start();
+  } catch {
+    activeRecognition = null;
+    (options.onError || errorHandler)?.("Nao foi possivel iniciar o reconhecimento de voz agora.");
+    return false;
+  }
   return true;
 }
 

@@ -91,6 +91,9 @@ export function JarvisFloatingAssistant() {
       onEnd: () => setState((current) => current === "ouvindo" ? "pronto" : current),
       onTranscript: (transcript) => { void send(transcript); },
       onError: (message) => {
+        conversationOnRef.current = false;
+        setConversationOn(false);
+        stopListening();
         setError(window.jarvisDesktop && /permiss[aã]o|not-allowed/i.test(message)
           ? "O microfone foi bloqueado pelo Windows ou navegador. Permita o acesso em Configurações > Privacidade e segurança > Microfone e tente novamente."
           : message);

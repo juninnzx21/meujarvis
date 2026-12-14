@@ -329,3 +329,7 @@ O companion empacota `frontend/dist` em `renderer-dist` e serve essa cópia por 
 
 O `financeIntegrationService` identifica pedidos de dívida antes do parser de entradas e saídas. Como a API do Controle Financeiro atual não expõe uma rota de dívidas, o JARVIS responde solicitando credor, valor, vencimento e parcelas e não cria uma transação que alteraria o faturamento.
 
+## Voz e comandos locais
+
+`desktopCommandService` classifica a intenção local antes de exigir `localControl`, mantendo o fallback de perguntas para `/voice/process`. `speechRecognitionService` captura falhas síncronas de `start()` e diferencia bloqueios do microfone de bloqueios do serviço. `JarvisFloatingAssistant` e `VoicePage` desligam o modo de conversa e param a captura quando o reconhecimento falha, preservando a solicitação opt-in do microfone.
+
