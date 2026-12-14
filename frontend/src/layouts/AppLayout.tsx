@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import { Activity, Banknote, Bell, Bot, Brain, Cable, Download, FileText, Gauge, Home, Landmark, Laptop, ListChecks, ListTodo, LogOut, Menu, MessageSquare, Mic, PackageCheck, PieChart, PlaySquare, ScrollText, Settings, Share2, Smartphone, WalletCards } from "lucide-react";
 import { useEffect, useState } from "react";
 import { JarvisFloatingAssistant } from "../components/JarvisFloatingAssistant";
+import { PermissionCenter } from "../components/PermissionCenter";
 import { PwaInstallPrompt } from "../components/PwaInstallPrompt";
 import { useAuth } from "../contexts/AuthContext";
 import { api } from "../services/api";
@@ -107,6 +108,7 @@ export function AppLayout() {
         </div>
       </nav>
       <PwaInstallPrompt />
+      <PermissionCenter />
       <JarvisFloatingAssistant />
     </div>
   );

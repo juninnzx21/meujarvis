@@ -1,3 +1,5 @@
+import { saveJarvisPermission } from "./permissionsService";
+
 type RecognitionCallback = (text: string) => void;
 type ErrorCallback = (message: string) => void;
 
@@ -27,6 +29,19 @@ let errorHandler: ErrorCallback | null = null;
 
 export function isSpeechRecognitionSupported() {
   return typeof window !== "undefined" && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+
+export async function requestMicrophonePermission() {
+  if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return false;
+  if (typeof window !== "undefined" && window.jarvisDesktop && !(await window.jarvisDesktop.authorizeMicrophone())) return false;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach((track) => track.stop());
+    saveJarvisPermission("microphone", true);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function onTranscript(callback: RecognitionCallback) {

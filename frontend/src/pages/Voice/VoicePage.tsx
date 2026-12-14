@@ -3,7 +3,7 @@ import { History, Mic, ShieldCheck, SlidersHorizontal, Square, Volume2, Waves } 
 import { Link } from "react-router-dom";
 import { api, friendlyError } from "../../services/api";
 import { executeDesktopCommand, hasDesktopCompanion } from "../../services/desktopCommandService";
-import { isSpeechRecognitionSupported, onError, onTranscript, startListening, stopListening } from "../../services/speechRecognitionService";
+import { isSpeechRecognitionSupported, onError, onTranscript, requestMicrophonePermission, startListening, stopListening } from "../../services/speechRecognitionService";
 import { loadVoiceSettings, speakJarvis, stopSpeaking, testVoice } from "../../services/textToSpeechService";
 
 type VoiceHistoryItem = { text: string; reply: string; at: string; sources: Array<{ type: string; title: string; url?: string }> };
@@ -78,10 +78,15 @@ export function VoicePage() {
     }
   }
 
-  function listen() {
+  async function listen() {
     setError("");
     if (!available) {
       setError("Reconhecimento de voz indisponivel neste navegador. Use o campo de texto.");
+      return;
+    }
+    if (!(await requestMicrophonePermission())) {
+      setError("Permita o microfone para usar o modo Voz. Nenhuma captura foi iniciada.");
+      setStatus("erro");
       return;
     }
     startListening({

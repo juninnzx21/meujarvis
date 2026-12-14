@@ -16,6 +16,10 @@ vi.mock("../services/api", () => ({
 }));
 vi.mock("../services/speechRecognitionService", () => ({
   isSpeechRecognitionSupported: () => true,
+  requestMicrophonePermission: vi.fn(async () => {
+    await window.jarvisDesktop?.authorizeMicrophone();
+    return true;
+  }),
   startListening,
   stopListening: vi.fn()
 }));
@@ -29,6 +33,7 @@ describe("JARVIS floating assistant", () => {
   afterEach(() => cleanup());
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     delete window.jarvisDesktop;
     startListening.mockReturnValue(true);
     speakJarvis.mockResolvedValue(true);
@@ -62,6 +67,7 @@ describe("JARVIS floating assistant", () => {
   it("routes local PC commands to the native companion without sending them to the server", async () => {
     const executeLocalCommand = vi.fn().mockResolvedValue({ handled: true, message: "Abri a calculadora." });
     window.jarvisDesktop = { isDesktop: true, executeLocalCommand, showAssistant: vi.fn(), authorizeMicrophone: vi.fn().mockResolvedValue(true) };
+    window.localStorage.setItem("jarvis_permissions_v1", JSON.stringify({ microphone: false, localControl: true, promptSeen: true }));
     render(<JarvisFloatingAssistant />);
     fireEvent.click(screen.getByRole("button", { name: "Abrir assistente JARVIS" }));
     fireEvent.change(screen.getByRole("textbox", { name: "Mensagem para JARVIS" }), { target: { value: "Jarvis, abra a calculadora" } });

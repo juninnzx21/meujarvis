@@ -1,7 +1,8 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Bot, ChevronDown, Maximize2, Mic, MicOff, Minimize2, Send, X } from "lucide-react";
 import { api, friendlyError } from "../services/api";
-import { isSpeechRecognitionSupported, startListening, stopListening } from "../services/speechRecognitionService";
+import { executeDesktopCommand } from "../services/desktopCommandService";
+import { isSpeechRecognitionSupported, requestMicrophonePermission, startListening, stopListening } from "../services/speechRecognitionService";
 import { loadVoiceSettings, speakJarvis, stopSpeaking } from "../services/textToSpeechService";
 
 type AssistantState = "pronto" | "ouvindo" | "pensando" | "falando" | "pausado" | "erro";
@@ -72,13 +73,18 @@ export function JarvisFloatingAssistant() {
     };
   }, [immersive]);
 
-  function listen(): boolean {
+  async function listen(): Promise<boolean> {
     if (!supported) {
       setError("Este navegador não oferece reconhecimento de fala. Você ainda pode digitar sua mensagem.");
       setState("erro");
       return false;
     }
     setError("");
+    if (!(await requestMicrophonePermission())) {
+      setError("Permita o microfone para usar o modo Voz. Nenhuma captura foi iniciada.");
+      setState("erro");
+      return false;
+    }
     const started = startListening({
       lang: loadVoiceSettings().lang || "pt-BR",
       onStart: () => setState("ouvindo"),
@@ -103,7 +109,7 @@ export function JarvisFloatingAssistant() {
     setError("");
     setState("pensando");
     try {
-      const localAction = await window.jarvisDesktop?.executeLocalCommand(command);
+      const localAction = await executeDesktopCommand(command);
       if (localAction?.handled) {
         const answer = localAction.error || localAction.message || "Ação local processada.";
         setReply(answer);
@@ -148,13 +154,10 @@ export function JarvisFloatingAssistant() {
       setVoiceStarting(true);
       setOpen(true);
       try {
-        if (window.jarvisDesktop && !(await window.jarvisDesktop.authorizeMicrophone())) {
-          throw new Error("O companion não autorizou o microfone. Atualize o JARVIS Desktop e tente novamente.");
-        }
         conversationOnRef.current = true;
         setConversationOn(true);
         setReply("Modo conversa ativado. Vou ouvir enquanto esta janela estiver aberta; toque em Pausar para encerrar.");
-        if (!listen()) {
+        if (!(await listen())) {
           conversationOnRef.current = false;
           setConversationOn(false);
         }

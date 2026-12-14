@@ -18,9 +18,14 @@ O companion nao oferece terminal, PowerShell, acesso administrativo, automacao a
 
 As telas Voz, Modo JARVIS, Chat e Cerebro tentam primeiro o companion quando ele esta instalado e autenticado. Comandos locais reconhecidos nao sao enviados ao backend; perguntas e pedidos fora da lista continuam usando o Brain com o indicador de que o companion esta conectado.
 
-## Microfone
+## Permissoes no primeiro acesso
 
-O usuario autoriza o microfone pelo menu do JARVIS na bandeja do Windows; essa autorizacao permite apenas solicitar o audio por ate um minuto. Em seguida, a captura so inicia quando o usuario clica em **Ativar conversa por voz**. Fora da conversa iniciada manualmente, nao ha escuta.
+Na primeira abertura autenticada, o JARVIS mostra a **Central de Permissoes** antes de habilitar recursos locais:
+
+- **Microfone**: o botao **Permitir microfone** chama a confirmacao do Windows e faz uma captura curta apenas para validar o dispositivo; o stream e encerrado imediatamente. A escuta continua desligada ate o usuario clicar em **Ativar conversa por voz**.
+- **Comandos locais seguros**: o botao **Permitir comandos locais** habilita somente a lista segura do companion (aplicativos conhecidos, pastas pessoais e atalhos aprovados). Nao existe shell, PowerShell, acesso administrativo ou exclusao arbitraria.
+
+O Windows nao possui um dialogo generico de “controle total do PC”; por isso o consentimento de comandos locais e explicado e registrado pelo proprio JARVIS. Se o usuario pular a tela, qualquer tentativa de comando local reabre a Central de Permissoes. Fora da conversa iniciada manualmente, nao ha escuta.
 
 ## Desenvolvimento e empacotamento
 

@@ -1,3 +1,5 @@
+import { loadJarvisPermissions } from "./permissionsService";
+
 export type DesktopCommandResult = {
   handled: boolean;
   message?: string;
@@ -11,6 +13,10 @@ export type DesktopCommandResult = {
 export async function executeDesktopCommand(command: string): Promise<DesktopCommandResult | null> {
   const bridge = typeof window !== "undefined" ? window.jarvisDesktop : undefined;
   if (!bridge) return null;
+  if (!loadJarvisPermissions().localControl) {
+    window.dispatchEvent(new Event("jarvis:permissions-needed"));
+    return { handled: true, error: "Permita os comandos locais na tela de permissões do JARVIS antes de controlar este PC." };
+  }
   try {
     const result = await bridge.executeLocalCommand(command);
     return result?.handled ? result : null;
