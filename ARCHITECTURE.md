@@ -325,3 +325,7 @@ O mesmo módulo cria uma janela transparente, sem moldura e sempre no topo para 
 
 O companion empacota `frontend/dist` em `renderer-dist` e serve essa cópia por uma porta HTTP local em `127.0.0.1`, evitando que a interface principal seja um webview do domínio público. O renderer identifica o bridge nativo e usa a API oficial HTTPS. `trustedSender` aceita somente a origem local criada pelo próprio processo ou o domínio oficial; a permissão de mídia continua restrita a áudio e a uma autorização temporária disparada pelo usuário.
 
+## Dívidas recebidas pelo WhatsApp
+
+O `financeIntegrationService` identifica pedidos de dívida antes do parser de entradas e saídas. Como a API do Controle Financeiro atual não expõe uma rota de dívidas, o JARVIS responde solicitando credor, valor, vencimento e parcelas e não cria uma transação que alteraria o faturamento.
+

@@ -84,6 +84,14 @@ function looksFinancial(text: string) {
   return /(pix|comprovante|nota fiscal|nf-e|nfe|boleto|entrada|saida|saída|recebi|paguei|valor|despesa|receita|extrato|resumo financeiro|saldo|saldo do mês|saldo do mes|atualizar saldo|atualiza saldo)/i.test(text);
 }
 
+function isDebtRequest(text: string) {
+  return /(d[ií]vida|d[ií]vidas|contas?\s+a\s+pagar|cobran[cç]a|faturamento\s+das?\s+d[ií]vidas|parcelas?\s+da\s+d[ií]vida)/i.test(text);
+}
+
+function debtResponse() {
+  return "Identifiquei um lancamento de divida. Para nao distorcer seu faturamento, nao lancei esse valor como entrada ou saida. O Controle Financeiro conectado ainda nao oferece um cadastro separado de dividas. Informe credor, valor total, vencimento e quantidade de parcelas; depois da confirmacao, o JARVIS podera registrar no fluxo correto quando essa rota estiver disponivel.";
+}
+
 function extractItems(payload: unknown): Array<Record<string, unknown>> {
   const root = payload as any;
   const candidates = [root?.data, root?.accounts, root?.data?.data, root];
@@ -101,6 +109,7 @@ function isInvalidFinancialAccountError(error: unknown) {
 }
 
 export const financeIntegrationService = {
+  isDebtRequest,
   async runtimeConfig(userId: string): Promise<FinanceConfig> {
     const rows = await prisma.setting.findMany({ where: { userId, key: { in: Object.values(keys) } } });
     const settings = Object.fromEntries(rows.map((row) => [row.key, row.value]));
@@ -384,6 +393,7 @@ export const financeIntegrationService = {
     return result;
   },
   async handleWhatsAppText(userId: string, text: string) {
+    if (isDebtRequest(text)) return debtResponse();
     if (/resumo|extrato|saldo|atualizar saldo|atualiza saldo|financeiro do mes|financeiro do mês/i.test(text)) {
       const summary = await this.monthlySummary(userId);
       if (summary.status !== "success") return "Controle financeiro ainda nao esta configurado ou nao respondeu.";

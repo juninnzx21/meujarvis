@@ -511,3 +511,7 @@ O teste do Brain também confirmou a memória própria local (`local_mock`, mode
 
 O companion nativo registra o início automático por usuário (`electron.app.JARVIS 2.0 Desktop`) e inicia oculto na bandeja com `--jarvis-start-hidden`. Um botão circular JARVIS fica sempre visível no canto inferior direito e abre a janela principal; o atalho global `Ctrl+Shift+J` continua disponível. A instalação recomendada fica em um disco com espaço disponível; o instalador publicado é acompanhado pelo arquivo SHA-256 em `frontend/public/downloads/`.
 
+### WhatsApp e dívidas
+
+Mensagens que mencionam dívida, cobrança ou contas a pagar recebem uma resposta explícita e segura. O JARVIS não converte uma dívida automaticamente em entrada ou saída: solicita credor, valor, vencimento e parcelas enquanto o Controle Financeiro não oferecer uma rota própria para dívidas.
+

@@ -562,3 +562,9 @@ O instalador x64 foi reconstruído e instalado em `E:\jarvis-home-assistant\JARV
 - Microfone: autorização temporária somente após interação explícita; o app não solicita escuta contínua, câmera ou acesso amplo ao disco. Arquivos locais seguem a política de pastas conhecidas e confirmações.
 - Instalador gerado: `desktop/release/JARVIS 2.0 Desktop Setup 2.0.0.exe` (x64), SHA-256 `75BB3D8C5EE6060105295C72B87D9B520D9125991DDD3A81A86381D472764B87`. Aplicado em `E:\jarvis-home-assistant\JARVIS-Desktop-installed` e aberto para validação.
 
+### Correção do fluxo de dívidas — 2026-12-14
+
+- Pedidos de dívida/cobrança pelo WhatsApp passam a receber uma resposta explícita antes do parser de entradas e saídas.
+- Nenhum valor de dívida é convertido ou enviado como faturamento sem uma rota própria e confirmação.
+- A sessão continua exigindo `ei jarvis` e rejeitando eventos `fromMe` para evitar loops.
+

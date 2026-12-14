@@ -609,3 +609,9 @@ O frontend também passou a oferecer um diagnóstico agregado sem envio real de 
 - Permissões: microfone permanece opt-in e temporário; não há câmera, escuta em segundo plano, shell arbitrário ou permissão irrestrita de arquivos.
 - O instalador atualizado foi aplicado em `E:\jarvis-home-assistant\JARVIS-Desktop-installed`; o artefato em `desktop/release` tem SHA-256 `75BB3D8C5EE6060105295C72B87D9B520D9125991DDD3A81A86381D472764B87`.
 
+## Correção de dívidas por WhatsApp — 2026-12-14
+
+- Adicionada guarda de domínio para identificar dívida, cobrança e contas a pagar sem confundir com entrada/saída.
+- Adicionado teste unitário para a guarda de dívida.
+- O retorno explica os campos necessários e não grava valores no Controle Financeiro atual, que não possui endpoint separado de dívidas.
+
