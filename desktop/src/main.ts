@@ -9,6 +9,7 @@ import { normalizeLocalText, parseLocalCommand, type DesktopAction, type Persona
 
 const APP_URL = "https://jarvis.juninnzxtec.com.br";
 const TRUSTED_ORIGIN = new URL(APP_URL).origin;
+const OFFICIAL_API_ORIGIN = "https://apijarvis.juninnzxtec.com.br";
 const LOCAL_RENDERER_PATH = path.resolve(__dirname, "../renderer-dist/index.html");
 const HOTKEY = "CommandOrControl+Shift+J";
 const START_HIDDEN_ARG = "--jarvis-start-hidden";
@@ -58,6 +59,36 @@ const rendererMimeTypes: Record<string, string> = {
   ".woff2": "font/woff2"
 };
 
+async function readProxyBody(request: NodeJS.ReadableStream) {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as unknown as Uint8Array);
+    size += buffer.length;
+    if (size > 20 * 1024 * 1024) throw new Error("Payload local excede o limite permitido.");
+    chunks.push(buffer);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function proxyApiRequest(request: import("node:http").IncomingMessage, response: import("node:http").ServerResponse, requestUrl: URL) {
+  const target = new URL(requestUrl.pathname + requestUrl.search, OFFICIAL_API_ORIGIN);
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(request.headers)) {
+    if (!value || ["host", "origin", "referer", "content-length"].includes(name.toLowerCase())) continue;
+    headers.set(name, Array.isArray(value) ? value.join(", ") : value);
+  }
+  const method = (request.method ?? "GET").toUpperCase();
+  const body = method === "GET" || method === "HEAD" ? undefined : await readProxyBody(request);
+  const upstream = await fetch(target, { method, headers, body, redirect: "manual" });
+  const responseBody = Buffer.from(await upstream.arrayBuffer());
+  response.writeHead(upstream.status, {
+    "Content-Type": upstream.headers.get("content-type") ?? "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff"
+  }).end(responseBody);
+}
+
 async function startRendererServer() {
   if (!existsSync(LOCAL_RENDERER_PATH)) return;
   const root = path.dirname(LOCAL_RENDERER_PATH);
@@ -65,7 +96,12 @@ async function startRendererServer() {
   rendererServer = createServer((request, response) => {
     void (async () => {
       try {
-        const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://127.0.0.1").pathname);
+        const requestUrl = new URL(request.url ?? "/", "http://127.0.0.1");
+        const pathname = decodeURIComponent(requestUrl.pathname);
+        if (pathname === "/api" || pathname.startsWith("/api/")) {
+          await proxyApiRequest(request, response, requestUrl);
+          return;
+        }
         const relative = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
         let candidate = path.resolve(root, relative);
         if (!candidate.toLowerCase().startsWith(rootPrefix)) {

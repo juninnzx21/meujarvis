@@ -11,7 +11,18 @@ export const app = express();
 
 app.set("trust proxy", 1);
 app.use(helmet());
-app.use(cors({ origin: env.CORS_ORIGIN.split(",").map((origin) => origin.trim()), credentials: true }));
+const configuredCorsOrigins = new Set(env.CORS_ORIGIN.split(",").map((origin) => origin.trim()).filter(Boolean));
+const localDesktopOrigin = /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?$/;
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || configuredCorsOrigins.has(origin) || localDesktopOrigin.test(origin)) {
+      callback(null, true);
+      return;
+    }
+    callback(null, false);
+  },
+  credentials: true
+}));
 app.use(express.json({ limit: "1mb" }));
 app.use((req, res, next) => {
   res.on("finish", () => logger.info({ method: req.method, url: req.originalUrl, statusCode: res.statusCode }, "http request"));
@@ -24,3 +35,4 @@ app.use("/api", routes);
 
 app.use((_req, res) => res.status(404).json({ message: "Rota nao encontrada" }));
 app.use(errorHandler);
+

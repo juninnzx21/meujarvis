@@ -1,9 +1,11 @@
 import axios from "axios";
 
 const productionApiUrl =
-  typeof window !== "undefined" && (window.jarvisDesktop || window.location.hostname === "jarvis.juninnzxtec.com.br")
-    ? "https://apijarvis.juninnzxtec.com.br/api"
-    : "/api";
+  typeof window !== "undefined" && window.jarvisDesktop
+    ? "/api"
+    : typeof window !== "undefined" && window.location.hostname === "jarvis.juninnzxtec.com.br"
+      ? "https://apijarvis.juninnzxtec.com.br/api"
+      : "/api";
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || productionApiUrl,
