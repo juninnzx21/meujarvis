@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { friendlyError } from "../../services/api";
 import { useAuth } from "../../contexts/AuthContext";
+import { PermissionCenter } from "../../components/PermissionCenter";
 
 export function LoginPage() {
   const { login, user } = useAuth();
@@ -29,7 +30,8 @@ export function LoginPage() {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center p-4">
+    <>
+      <main className="grid min-h-screen place-items-center p-4">
       <motion.form initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} onSubmit={submit} className="glass w-full max-w-md rounded-3xl p-8">
         <div className="mb-8 text-center">
           <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl bg-cyan-400/15 text-cyanx shadow-glow"><Bot size={34} /></div>
@@ -43,7 +45,9 @@ export function LoginPage() {
         <Link to="/install" className="install-login-link"><Download size={16} /> Instalar JARVIS no PC ou Android</Link>
         <p className="mt-5 rounded-xl bg-white/5 p-3 text-center text-xs leading-relaxed text-slate-400">Use as credenciais da sua conta. Por segurança, dados de demonstração não são preenchidos nem exibidos nesta tela.</p>
       </motion.form>
-    </main>
+      </main>
+      <PermissionCenter />
+    </>
   );
 }
 

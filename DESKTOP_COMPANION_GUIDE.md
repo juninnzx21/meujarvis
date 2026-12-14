@@ -20,7 +20,7 @@ As telas Voz, Modo JARVIS, Chat e Cerebro tentam primeiro o companion quando ele
 
 ## Permissoes no primeiro acesso
 
-Na primeira abertura autenticada, o JARVIS mostra a **Central de Permissoes** antes de habilitar recursos locais:
+Na primeira abertura do aplicativo (logo depois da instalação, antes do login), o JARVIS mostra a **Central de Permissoes** antes de habilitar recursos locais:
 
 - **Microfone**: o botao **Permitir microfone** chama a confirmacao do Windows e faz uma captura curta apenas para validar o dispositivo; o stream e encerrado imediatamente. A escuta continua desligada ate o usuario clicar em **Ativar conversa por voz**.
 - **Comandos locais seguros**: o botao **Permitir comandos locais** habilita somente a lista segura do companion (aplicativos conhecidos, pastas pessoais e atalhos aprovados). Nao existe shell, PowerShell, acesso administrativo ou exclusao arbitraria.
