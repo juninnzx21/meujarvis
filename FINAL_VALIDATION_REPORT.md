@@ -622,4 +622,5 @@ O frontend também passou a oferecer um diagnóstico agregado sem envio real de 
 - Erros de microfone encerram o modo de conversa e restauram “Ativar conversa por voz”.
 - Deploy público validado: `https://jarvis.juninnzxtec.com.br/` respondeu HTTP 200 e serviu o asset `index-CH-hSmRZ.js` da imagem `20261214-voice`.
 - O reconhecimento pode continuar bloqueado pelo Windows ou pelo navegador até que o usuário habilite o microfone para o JARVIS; isso não é alterado pelo deploy.
+- Companion: `npm run validate` e `npm run dist:win` aprovados; instalador x64 gerado com SHA-256 `7D311FE235EA9FF28A42C9BA431E60EF26882F3FAF0488EBFD4D4D2C94058341`.
 
