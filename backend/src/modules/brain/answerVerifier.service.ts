@@ -14,7 +14,8 @@ export class AnswerVerifierService {
       needsConfirmation = false;
     }
 
-    if (!input.sources.length && /meus|minhas|sistema|financeiro|documentos|tarefas|integracoes/i.test(input.question)) {
+    const answerNeedsMoreContext = answer.length < 220 || /posso ajudar|nao encontrei contexto|sem dados suficientes/i.test(answer);
+    if (!input.sources.length && answerNeedsMoreContext && /meus|minhas|sistema|financeiro|documentos|tarefas|integracoes/i.test(input.question)) {
       suggestedNextActions.push("Consultar dados internos novamente em modo Deep.");
       answer += "\n\nNao encontrei contexto interno suficiente para afirmar mais detalhes sem consultar dados adicionais.";
     }
@@ -37,3 +38,4 @@ export class AnswerVerifierService {
 }
 
 export const answerVerifierService = new AnswerVerifierService();
+

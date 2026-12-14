@@ -132,7 +132,8 @@ export function IntegrationWizardPage() {
     const res = await api.get("/integrations/setup");
     const nextSteps = res.data.steps || [];
     setSteps(nextSteps);
-    if (!nextSteps.some((step: SetupStep) => step.provider === selected)) setSelected(nextSteps[0]?.provider || "api_public");
+    const visibleSteps = nextSteps.filter((step: SetupStep) => step.provider !== "evolution");
+    if (!visibleSteps.some((step: SetupStep) => step.provider === selected)) setSelected(visibleSteps[0]?.provider || "api_public");
   }
 
   useEffect(() => { load().catch(() => setMessage("Nao foi possivel carregar o assistente universal.")); }, []);
@@ -159,6 +160,8 @@ export function IntegrationWizardPage() {
     setInputs((current) => ({ ...current, [provider]: { ...(current[provider] || {}), [key]: value } }));
   }
 
+  const visibleSteps = steps.filter((step) => step.provider !== "evolution");
+
   return (
     <section className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -168,12 +171,12 @@ export function IntegrationWizardPage() {
         </div>
         <Link to="/integrations/setup-summary" className="btn btn-ghost"><ShieldCheck size={18} /> Resumo final</Link>
       </div>
-      <SetupProgressSummary providers={steps} />
+      <SetupProgressSummary providers={visibleSteps} />
       <OperationalGuidancePanel />
       <IntegrationTestResult result={message} />
       <div className="grid gap-4 xl:grid-cols-[280px_1fr]">
         <nav className="glass flex gap-2 overflow-x-auto rounded-2xl p-3 xl:flex-col xl:overflow-visible">
-          {steps.map((step, index) => (
+          {visibleSteps.map((step, index) => (
             <button key={step.provider} type="button" className={`rounded-xl px-3 py-3 text-left text-sm ${selected === step.provider ? "bg-cyan-400/15 text-cyan-100" : "text-slate-300 hover:bg-white/5"}`} onClick={() => setSelected(step.provider)}>
               <span className="block text-xs text-slate-500">Etapa {index + 1}</span>
               <span className="font-bold">{step.title}</span>
@@ -196,3 +199,4 @@ export function IntegrationWizardPage() {
     </section>
   );
 }
+

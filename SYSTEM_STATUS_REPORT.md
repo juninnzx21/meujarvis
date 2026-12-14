@@ -1,4 +1,53 @@
-﻿# SYSTEM_STATUS_REPORT
+## Atualizacao 2026-10-14 - Contexto conversacional do JARVIS
+
+Status: **PUBLICADO NA VPS E VERIFICADO COM RESSALVAS**.
+
+- O Brain inclui o historico recente tambem nas chamadas normais a IA; antes o historico so era enviado no ramo de busca web.
+- Voz, modo JARVIS e assistente mobile reutilizam uma conversa persistente, em vez de iniciar um contexto novo a cada transcricao ou mensagem.
+- WhatsApp guarda uma conversa por usuario e remetente e inclui o historico no Brain, sem relaxar o requisito `ei jarvis`.
+- Perguntas curtas de continuacao podem manter a pesquisa web no assunto quando a intencao anterior e conhecimento geral.
+- O modo de conversa por voz volta a escutar apos resposta somente quando a opcao de consentimento esta marcada; a ativacao inicial ainda exige clique.
+
+Limite: a qualidade final depende de provedor de IA e credenciais validas. Deploy em 2026-10-14: backup remoto criado e verificado; backend e frontend reconstruidos sem reiniciar bancos ou n8n. API publica e frontend responderam HTTP 200; health retornou app e banco OK, scheduler ativo.
+# SYSTEM_STATUS_REPORT
+
+## Escopo por usuario para comandos Home Assistant - 2026-12-13
+
+Status: **PUBLICADO NA VPS E VALIDADO COM RESSALVAS**.
+
+- Adicionado o modelo `HomeAssistantDevice`, vinculado ao usuario autenticado e a entidade Home Assistant.
+- Descoberta (`/api/home-assistant/devices/discover`) nao concede acesso; a autorizacao e explicita por dispositivo em `/api/home-assistant/devices`.
+- Entidades, servicos, Brain, chat, voz e comandos do JARVIS passam a respeitar o `userId` e rejeitam entidades fora do escopo.
+- A configuracao Home Assistant deixa de cair em credencial global para rotas autenticadas: cada conta precisa configurar sua propria URL/token.
+- O PC e o Claro Box podem ser cadastrados como dispositivos distintos na conta que os possui; a Meta Locadora permanece fora desse vinculo.
+- A imagem nova do backend e o frontend com a tela de autorizacao por usuario estao ativos nos containers publicos do JARVIS.
+- Health publico confirmou aplicacao e banco OK; chamadas sem autenticacao retornam `401` e nao executam comandos.
+- O canario confirmou que conta sem Home Assistant fica `not_configured`, enquanto entidades nao autorizadas retornam `device_not_authorized`.
+- Os containers anteriores foram mantidos parados para rollback; nenhuma acao real foi enviada ao PC ou ao Claro Box durante a homologacao.
+
+## Vinculo assistido Home Assistant - validacao de publicacao 2026-10-14
+
+Status: **TELA PUBLICADA E ACESSIVEL; INSTANCIA HOME ASSISTANT AINDA NAO VINCULADA**.
+
+- A rota publica `https://jarvis.juninnzxtec.com.br/smart-home/setup` respondeu HTTP 200.
+- O bundle publicado `/assets/index-CLLzw8qs.js` respondeu HTTP 200 (544250 bytes).
+- Isso valida a entrega da interface; nao confirma autenticacao nem descoberta de entidades de uma instancia Home Assistant real.
+- O backend guarda o token pelo fluxo de integracao existente, criptografado. O token real nao foi fornecido e nenhum dispositivo foi acionado.
+- Backup pre-deploy verificado na VPS: `/opt/backups/jarvis-home-assistant-link-predeploy-20261014-114623.tar.gz`, SHA-256 `96e3a33b8f7d9041f6f5e3094d505fdcf7de83059143a3496432561a7df4c1a4`.
+
+Proximo passo operacional: entrar no painel e concluir o assistente com uma URL alcancavel pela VPS e um Long-Lived Access Token criado no perfil do Home Assistant.
+
+## Atualizacao 2026-10-14 - Vinculo assistido Home Assistant
+
+Status: **VALIDADO LOCALMENTE; publicado na VPS**.
+
+- Nova tela `/smart-home/setup`, acessível por botão na área Casa Inteligente.
+- Guia os passos para criar um token de longa duração no perfil do Home Assistant, configurar URL e token e salvar pelo backend criptografado.
+- Após salvar, testa a API e descobre entidades por domínio sem acionar dispositivos.
+- O token fica mascarado e é limpo do campo depois do salvamento.
+- Frontend `npm run validate`: 17 testes passaram e build concluído; há apenas aviso existente de bundle acima de 500 kB.
+
+Limite: vínculo real depende da URL e do token da instância do usuário. Nenhuma credencial foi fornecida nesta tarefa, então o teste de conexão real ainda depende de completar o assistente no painel.
 
 ## Atualizacao 2026-05-18 - Reset seguro da Evolution
 
@@ -350,21 +399,25 @@ O JARVIS agora possui um Brain interno em `/api/brain/*` e painel em `/brain`, c
 
 Rotas principais: `/brain`, `/brain/agents`, `/brain/tools`, `/brain/memory`, `/brain/feedback`. Chat e voz usam o Brain mantendo compatibilidade. WhatsApp continua exigindo `ei jarvis` e OFX/CSV continuam exigindo revisao.
 
+Auditoria incremental de segurança (2026-10-14): pedidos do Brain para criar memórias/tarefas agora são apenas propostas que exigem revisão, sem gravação direta. O endpoint de drafts valida a forma do corpo e segue sem executar ações; falta implementar confirmação vinculada e de uso único antes de habilitar efeitos. O login do JARVIS usa senha + JWT; não há MFA próprio, gestão/revogação de sessões nem dispositivos confiáveis no módulo de autenticação. Nenhum teste real de e-mail ou TOTP foi feito.
+
+## Vinculo direto do Controle Financeiro — 2026-10-14
+
+Foi completado o fluxo para autenticar o JARVIS diretamente na API `controlefinanceiro.juninnzxtec.com.br`, incluindo desafio TOTP quando o Financeiro exigir. O segredo de acesso persistido e apenas o token emitido pela API e fica criptografado; senha e codigo 2FA sao usados somente durante as respectivas requisicoes. A confirmacao real da conta ainda depende do administrador concluir o login no painel com suas credenciais.
+
 ## Fase Suprema - status 2026-05-17
 
 Status operacional: **APROVADO COM RESSALVAS**.
 
-- Backend local validado: 41 testes, validate e build OK.
-- Frontend local validado: 15 testes, validate e build OK.
-- PostgreSQL local: healthy.
-- n8n local: ativo e HTTP 200.
-- Backup local: OK.
-- Brain Core: ativo e integrado ao chat/voz/WhatsApp.
-- Voz premium original: implementada com SpeechSynthesis local e microfone apenas por clique.
-- Financeiro: importacao OFX/CSV continua exigindo revisao.
-- Documentos/RAG: upload/chunks/busca textual preparados.
-- Monitoramento/offsite/E2E: documentados e preparados; dependem de ativacao operacional.
-- Producao real de Evolution, Home Assistant e n8n API: depende de credenciais reais.
+## Atualizacao operacional — 2026-10-14
+
+A Central de Integracoes agora permite selecionar OpenAI, Gemini ou modo automatico como provedor principal das conversas e carregar dinamicamente os modelos que cada chave disponibiliza. Chat, Brain e respostas faladas usam o roteamento escolhido; a transcricao Whisper e a sintese de voz permanecem configuracoes separadas. Chaves continuam criptografadas no backend e a rota de modelos exige autenticacao administrativa.
+
+Validacao local: backend TypeScript e build passaram; 3 testes direcionados de selecao/fallback/lista de modelos passaram. A suíte completa de backend executou 42 testes, com 36 aprovados e 6 falhas observadas em testes de configuracao Gemini sem variavel no ambiente, testes n8n sem resposta mockada e importacoes longas pelo tunel de validacao. Frontend: 16 testes passaram e o build concluiu; Vite manteve aviso de bundle acima de 500 kB. Nenhuma chamada real a OpenAI/Gemini foi feita, pois as chaves reais precisam ser inseridas no painel.
+
+### Pesquisa automática com fontes — 2026-10-14
+
+O Brain pesquisa perguntas de conhecimento via Google Search Grounding do Gemini e associa os links retornados às respostas do Brain, Chat, voz, modo JARVIS e WhatsApp. O roteador diferencia perguntas gerais sobre “sistema” de consultas reais de disponibilidade. A configuração do administrador está ativa pelo ambiente com modelo `gemini-2.5-flash`; quando indisponível, o JARVIS recorre ao provedor normal sem alegar que pesquisou. O backend/frontend foram reconstruídos na VPS; a API e a interface retornam HTTP 200 e o health reporta app, banco e scheduler como `ok`. Uma pesquisa real não foi disparada no teste para não consumir quota/cobrança.
 
 ## Fase 3.0 - readiness de producao
 
@@ -378,3 +431,134 @@ Status: **APROVADO COM RESSALVAS**.
 - Monitoramento: health endpoints e checklist externo preparados.
 - Backup offsite: plano criptografado preparado; destino externo pendente.
 - E2E: plano atualizado; Playwright completo ainda pendente.
+# TTS Speechma, ElevenLabs e Fish Audio
+O TTS oferece seleção automática com consulta de cota e preferência salva entre provedores remotos configurados. O painel de Integrações possui ação manual para consultar saldo/limites e exibe qual provedor gerou o teste. O frontend não substitui uma falha remota por uma voz local sem avisar. A semelhança da voz depende de escolher vozes equivalentes nos provedores; a referência Fish Audio personalizada permanece como preferência inicial.
+
+- Adicionada configuração pelo painel em `/settings/integrations`.
+- Backend grava as chaves em `Setting` usando criptografia, retorna apenas estado/chave mascarada, consulta listas de vozes e gera áudio autenticado em `/api/voice/speech`.
+- Respostas faladas usam a seleção ativa e retornam à voz do navegador em falhas.
+- Validação local: typecheck e build do backend/frontend aprovados; teste de interface de integrações (14 casos) aprovado. Teste de API real depende das chaves do usuário.
+
+## Atualizacao — instalacao e voz flutuante — 2026-10-14
+
+- Criada rota publica `/install` com orientacoes responsivas de instalacao para PC, Android e iPhone. O PWA continua para Android/iOS; Windows x64 baixa o companion EXE.
+- Adicionado avatar holografico flutuante nas telas autenticadas, com texto, voz, estados visuais e conversa via endpoint compartilhado `/voice/process`.
+- Captura de microfone requer clique, tem indicador persistente, e e encerrada ao fechar o painel ou ocultar a aba. Nenhuma hotword escuta em segundo plano foi introduzida.
+- Testes frontend: 19 aprovados; typecheck e build aprovados. O build ainda avisa que o bundle principal passa de 500 kB. Testes reais com microfone, dispositivo Android/iPhone e instalacao no Windows nao foram executados nesta maquina.
+- O vinculo de rede privada Docker entre `jarvis-backend` e `homeassistant` foi validado com HTTP 200; a autenticacao real continua pendente da conta/token do usuario no Home Assistant.
+
+## JARVIS Desktop Windows — 2026-10-14
+
+Companion Electron x64 adicionado em `desktop/`, integrado ao assistente flutuante e a rota autenticada `/computer`. O atalho `Ctrl+Shift+J` abre a janela; as acoes locais sao interpretadas por uma gramatica fechada e nao chamam o backend quando reconhecidas. Pastas acessiveis sao limitadas as pastas pessoais conhecidas. Leitura de nomes e exibida em dialogo local, criacoes e aberturas relevantes pedem confirmacao, e exclusoes vao para a Lixeira. Microfone exige autorizacao pela bandeja e clique de voz. TypeScript, 3 testes locais e 21 testes frontend passaram. O instalador NSIS x64 foi publicado em `/downloads/JARVIS-Desktop-Setup-x64.exe`, SHA-256 `0248fb9d25173d54b882c1d410c6964e174de00597971925db2b1d13e27d4291`; o download via Cloudflare foi verificado integralmente. O app foi instalado por usuario em `E:\JARVISDesktop` e abriu a tela do JARVIS. Microfone e operacoes locais reais ainda precisam de validacao manual depois do login; o instalador nao tem assinatura digital.
+
+Atualizacao do companion Windows — 2026-10-14: publicada correcao de orientacao para permissao de microfone pela bandeja. 21 testes frontend, typecheck e build passaram. Apenas o frontend foi recriado; APIs, banco e n8n seguiram ativos. Rotas publicas `/install`, `/computer`, checksum e EXE responderam HTTP 200; checksum do instalador confirmado no container. Login, microfone fisico e acoes de arquivos ainda exigem validacao manual.
+## Auditoria multiplataforma — 2026-10-14
+
+Ver [PROJECT_AUDIT_MULTIPLATFORM.md](PROJECT_AUDIT_MULTIPLATFORM.md). A tela mobile recebeu navegação Waze por endereço/favoritos e comandos explícitos de voz com botão de confirmação, com 31 testes frontend aprovados. O health online retornou app/banco OK, Home Assistant, n8n e WhatsApp sem configuração; OpenAI/Gemini indicam chaves configuradas, não uma chamada real validada. Android nativo e protocolo de pareamento permanecem pendentes; este PC não tem Java/Gradle/Android SDK. A suíte backend não iniciou por ausência de `DATABASE_URL` e `JWT_SECRET` no ambiente local; o build TS separado passou.
+## Central de Downloads — 2026-10-14
+
+Rota autenticada `/downloads` adicionada com instalador Windows, metadados observados, SHA-256, aviso Authenticode não assinado, QR para o PWA Android e ausência clara de APK/AAB. `npm audit --omit=dev` retorna zero vulnerabilidades após atualizações compatíveis; persistem sete alertas em dependências de desenvolvimento que exigiriam Tailwind v4 para correção total. Frontend: 33 testes e build aprovados. Sem API administrativa de publicação, módulo SMTP ou WhatsApp configurado. Guia em [DOWNLOADS_CENTER_GUIDE.md](DOWNLOADS_CENTER_GUIDE.md).
+
+## Abertura de aplicativos Windows — 2026-10-14
+
+O companion agora ignora duplicatas de atalhos do Menu Iniciar que apontam ao mesmo executável e reconhece pedidos naturais para abrir Steam e Rust. Rust é localizado pela biblioteca Steam registrada e só inicia após confirmação local. Neste PC, os atalhos Steam apontam a `D:\steam\steam.exe`; o manifesto e `RustClient.exe` do App ID 252490 foram encontrados nessa biblioteca. O navegador/PWA não consegue abrir aplicativos locais; é necessário usar a versão desktop atualizada. Desktop: typecheck/build e 4 testes passaram; frontend: typecheck, 33 testes e build passaram. Backend: typecheck e build passaram; a suite Vitest não iniciou por ausência de `DATABASE_URL` e `JWT_SECRET`. Instalador atualizado foi gerado localmente em `desktop/release/JARVIS Desktop Setup 1.0.0.exe`, SHA-256 `D00ECC669A012D2C1CD9F3B9B86EC74F912186AB86A93783D5E23AEB8D772A4D`; ainda não foi instalado nem publicado.
+
+
+## Voz do companion e modo imersivo — 2026-10-14
+
+O botao de conversa agora solicita ao processo Electron uma autorizacao curta do microfone antes de iniciar o reconhecimento. O handler continua validando origem, quadro principal e audio-only; a tela orienta a permissao global do Windows quando ela estiver bloqueada. O painel ganhou modo tela cheia com HUD e saida por Esc. Frontend: 35 testes e build aprovados. Companion: 4 testes, typecheck e build aprovados. A captura real do microfone depende da permissao do Windows e da instalacao local do companion atualizado; ainda requer validacao manual no dispositivo. Instalador gerado localmente: `desktop/release/JARVIS Desktop Setup 1.0.0.exe`, SHA-256 `8F4694DFEF9CEB007FE154A2CB781DB30A5CAD68D2E87EE6EE8C3B93E4B70A80`.
+
+## Versao 2.0.0 — 2026-10-14
+
+Os manifests de frontend, backend e desktop foram atualizados para `2.0.0`, e a marca visivel passou a JARVIS 2.0. Frontend: 35 testes e build passaram; companion: 4 testes e build passaram; backend build passou. O instalador 2.0 foi gerado localmente, mas nao publicado no site ou nas lojas.
+# Distribuicao de JARVIS 2.0.0 — 2026-10-14
+
+- Windows: `desktop/npm run validate` passou; o instalador x64 foi gerado localmente. O instalador não possui assinatura Authenticode de um publicador confiável.
+- Android: o projeto TWA compila com minSdk 24 e targetSdk 36; o AAB e o APK locais estão assinados pela chave de upload JARVIS, guardada fora do Git.
+- Integração Android com o domínio pendente: `/.well-known/assetlinks.json` público retorna HTML, então o Chrome não consegue confirmar o vínculo TWA. O bundle também precisa ser testado em dispositivo físico.
+- Loja: nenhum artefato foi enviado. A Play Console e o Microsoft Partner Center exigem a conta e a identidade do publicador; o Microsoft Store também exige identidade de pacote ou um instalador EXE assinado por autoridade confiável.
+- Publicação do site e do arquivo assetlinks pendente de canal de deploy autenticado. O site respondeu HTTP 200; a auditoria Bubblewrap não concluiu por limite HTTP 429 do PageSpeed Insights.
+
+## CI multiplataforma — 2026-10-14
+
+O workflow GitHub Actions foi ampliado para validar o companion Windows e compilar um APK Android de teste em cada commit/pull request de `main`, além do CI web/API existente. Os artefatos web, EXE e APK são retidos na execução por 30 dias. Isto gera builds reproduzíveis para o commit, mas ainda não envia código à VPS nem publica pacotes nas lojas: esta cópia não tem `.git`/remoto configurado, credenciais GitHub Actions de produção, chaves de publicação de loja ou identidades Partner Center/Play Console. A publicação web atual e a topologia da VPS precisam ser confirmadas antes de ligar deploy contínuo. Veja `CI_CD_GUIDE.md`.
+
+## Auditoria IA local e alteração de roteador — 2026-10-14
+
+O PC Windows tem Ryzen 5 5600G, 31,4 GiB RAM, NVIDIA RTX 2060 com 6 GiB VRAM e SSD G: com 275 GiB livres. C: só tem 1,4 GiB livre. Ollama não está instalado. A VPS Ubuntu 24.04 tem 4 vCPU, 7,8 GiB RAM, 3,4 GiB disponíveis no momento da medição, swap de 4 GiB com 1,8 GiB em uso e 37 GiB livres. Por isso, não se recomenda executar LLM residente na VPS. Tailscale/VPN não está presente em nenhum dos lados.
+
+Foi adicionada a integração opcional Ollama ao backend e à Central de Integrações; modo automático tenta Ollama e faz fallback para OpenAI/Gemini. Configuração limita endpoint a loopback/IP privado literal e elimina redirects. Não houve instalação do runtime/modelo nem alteração na VPS. A tentativa autorizada de baixar o instalador foi bloqueada pelo ambiente de execução antes de criar arquivo; nenhuma rota alternativa de download foi usada. Logo, só a integração de código pode ser validada agora; resposta real de modelo e acesso remoto privado ainda dependem de instalação autorizada e VPN. Detalhes em `LOCAL_AI_AUDIT.md`.
+
+## Verificação de IA local — 2026-10-14
+
+Ollama tornou-se um provedor opcional selecionável em `/integrations`. O modo `auto` tenta endpoint privado primeiro, depois OpenAI e Gemini. Foram adicionados timeout, chamada não-streaming limitada a 4096 tokens, status/listagem/teste de modelos e logs sem conteúdo da conversa. Validação de URL impede host público, credenciais embutidas, paths extras e redirects. O teste unitário `ollamaUrl.test.ts` cobre 5 casos privados válidos e 8 endpoints inseguros.
+
+Validação: backend typecheck/build passaram; 13 testes unitários de URL passaram. `npm run validate` backend não completou a suíte de integração porque o ambiente não tem `DATABASE_URL` e `JWT_SECRET`. Frontend `npm run validate` passou com 35 testes e build. Runtime Ollama não está instalado, portanto não há medição real de RAM, GPU, tempo de resposta, qualidade de português, fala ou fallback após desligar o PC. Instalação oficial foi bloqueada pelo ambiente antes do download. VPS sem alterações; nada foi publicado remotamente.
+
+
+
+### Decisão de hospedagem — 2026-10-14
+
+A nova solicitação prefere Llama na VPS. O inventário consultado em modo somente leitura mostra 3,4 GiB de RAM available, swap com 1,8 GiB usado, 4 vCPU e 51 containers ativos. O disco tem 37 GB livres, portanto permite baixar os pesos; a folga de memória é o fator limitante. Instalação fica adiada para preservar estabilidade. Recomenda-se elevar a RAM total para 16 GiB ou mais antes de reavaliar inferência local com Llama 1B limitado a 4096 tokens, uma geração simultânea e descarregamento em 30 s. O 3B deve ficar para avaliação após medição do 1B.
+
+No checkout local, a URL Compose privada `http://ollama:11434` agora é aceita, e a chamada define `keep_alive: "30s"`. Backend typecheck/build passaram e 13 testes unitários de endpoint privado passaram; frontend mantém validação aprovada (35 testes/build). Não houve deploy, instalação nem reinício na VPS. O checkout permanece sem `.git`/remote.
+
+## Revisão operacional Evolution/JARVIS — 2026-12-14
+
+- Instância do JARVIS: `Geraldo Júnior`, estado conectado.
+- Instância da Meta Locadora: `meta-locadora`, mantida separada.
+- Testes funcionais do backend: conexão Evolution e webhook concluídos com sucesso para os administradores existentes.
+- Health público da API, Home Assistant e n8n responderam com sucesso no ensaio seguro; nenhum envio WhatsApp real foi disparado nessa validação.
+- O health público atual informa `scheduler=disabled` no container de validação; não foi ativado automaticamente para evitar disparos duplicados de rotinas.
+- A duplicação visual de WhatsApp/Evolution foi ocultada na Central de Integrações e no Wizard; `/whatsapp` é a tela canônica.
+- Uma chave antiga armazenada sem cifragem foi migrada para o formato criptografado; nenhum valor foi exposto no frontend ou nos logs.
+
+## Diagnóstico agregado — 2026-12-14
+
+A Central de Integrações recebeu o botão **Diagnóstico seguro**, que consulta API pública, monitoramento, n8n, WhatsApp/Evolution e Home Assistant em sequência e mostra o status individual. O fluxo não dispara mensagem WhatsApp real.
+
+O acompanhamento operacional agora combina o status de integrações com `/health/full`, mostra a última leitura e atualiza a tela a cada 60 segundos. Pendências como scheduler desativado, backup offsite não configurado e alertas externos ausentes aparecem como ações manuais; nenhuma dessas ações é executada automaticamente.
+
+As cinco últimas verificações seguras são exibidas como histórico local de contagens. O armazenamento não inclui respostas, URLs privadas ou credenciais.
+
+Os resultados agora indicam o próximo passo recomendado e permitem repetir somente o teste não destrutivo do provedor selecionado. Não há bootstrap automático nesse fluxo.
+
+O diagnóstico agregado foi consolidado no backend em `/api/integrations/audit/safe`; ele retorna status individual e duração, continua sem envio real de WhatsApp e não inicia o scheduler.
+
+A Central agora mostra horário, código HTTP e duração de cada item verificado, permitindo homologação operacional sem abrir payloads.
+
+Foi aplicado limite de três auditorias agregadas por minuto para evitar carga acidental nas integrações.
+
+O agregador não mascara mais pendências: um único provedor `not_configured` ou com erro reduz o resultado geral para `degraded`.
+
+O Brain foi exercitado em modo local com a memória de preferência existente; a resposta retornou fonte de memória e não apresentou mais `[object Object]` para feedback estruturado.
+
+Foi adicionada uma guarda operacional para impedir que o JARVIS salve ou acione `meta-locadora`; a tentativa retorna `forbidden_instance` sem chamar a Evolution.
+
+A interface `/whatsapp` agora sinaliza a instância reservada e desabilita suas ações operacionais, mantendo o botão de limpeza disponível para recuperação segura.
+
+### Atualização de voz — Fish Audio
+Foi adicionado fluxo opcional para criar um modelo privado Fish Audio a partir de MP3, selecionar a voz no TTS e usar a referência nas respostas faladas. O MP3 só é enviado após ação explícita do administrador e não é persistido pelo JARVIS. O teste real depende de chave Fish Audio válida e deve ser feito no painel.
+
+### Desktop companion e inicialização do Windows — 2026-12-14
+
+O instalador x64 foi reconstruído e instalado em `E:\jarvis-home-assistant\JARVIS-Desktop-installed`. A inicialização automática foi validada no Registro do usuário e o modo oculto foi testado sem janela visível. O botão flutuante transparente foi validado no canto inferior direito. O único `cmd.exe` persistente observado durante a auditoria pertence ao ambiente do Codex; nenhum processo CMD recorrente do JARVIS foi identificado. As tarefas externas `Activation-Renewal` (KMS, arquivo inexistente) e `Juninnzx-Claro-Status` (PowerShell a cada dois minutos, falhando com resultado 1) foram preservadas em auditoria e desativadas com privilégios administrativos. O companion foi testado pelo chat: abriu Google e Calculadora e retornou confirmação local.
+
+## Varredura geral de interfaces e segurança visual — 2026-12-14
+
+- A tela pública de login do JARVIS foi corrigida no checkout para iniciar vazia, exigir e-mail/senha válidos, usar `autocomplete` apropriado e anunciar erros com `role=alert`; o texto que expunha `admin@jarvis.local / 12345678` foi removido.
+- Frontend JARVIS: `npm run validate` passou (typecheck, 36 testes e build); desktop: typecheck, build e 5 testes passaram; backend: build passou.
+- O portfólio público foi reproduzido no navegador e apresentava conteúdo invisível após uma cópia traduzida e inválida do SweetAlert quebrar o JavaScript. No repositório `portfolio-audit-2026-10-15/repository`, o include dessa cópia foi removido e o inicializador AOS ganhou fallback que revela o conteúdo se o bundle opcional não carregar; `node --check public/assets/js/main.js` passou.
+- O painel público `painel.juninnzxtec.com.br` respondeu 200 e foi revisado no desktop e em viewport móvel sem overflow horizontal.
+- A API pública respondeu `app=ok` e `database=ok`, mas o health autenticado indica OpenAI, Gemini, n8n, WhatsApp e Home Assistant não configurados; isso é uma pendência operacional, não um erro de layout.
+- A publicação dessas correções ainda não foi feita: o checkout do JARVIS não possui `.git`/canal de deploy e o login online continua servindo a versão antiga até o próximo deploy autorizado.
+
+## Companion Windows nativo e permissões — 2026-12-14
+
+- O frontend foi incluído no pacote Electron em `renderer-dist`; o app agora serve a interface em `127.0.0.1` local e não abre o site remoto como janela principal.
+- O renderer local foi validado no `app.asar` e abriu `/login` com campos vazios e a nova mensagem de segurança.
+- A API do renderer local usa `https://apijarvis.juninnzxtec.com.br/api`; nenhuma chave foi embutida no pacote.
+- Instância única, AppUserModelId do Windows, bandeja e botão flutuante permanecem ativos.
+- Microfone: autorização temporária somente após interação explícita; o app não solicita escuta contínua, câmera ou acesso amplo ao disco. Arquivos locais seguem a política de pastas conhecidas e confirmações.
+- Instalador gerado: `desktop/release/JARVIS 2.0 Desktop Setup 2.0.0.exe` (x64), SHA-256 `75BB3D8C5EE6060105295C72B87D9B520D9125991DDD3A81A86381D472764B87`. Aplicado em `E:\jarvis-home-assistant\JARVIS-Desktop-installed` e aberto para validação.
+

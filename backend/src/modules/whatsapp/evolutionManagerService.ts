@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import { prisma } from "../../prisma/client.js";
 import { redactSensitive } from "../../utils/redact.js";
 import { writeSystemLog } from "../../services/systemLogService.js";
-import { whatsappService } from "../../services/whatsappService.js";
+import { forbiddenJarvisInstanceResponse, isJarvisInstanceAllowed, whatsappService } from "../../services/whatsappService.js";
 
 const instanceKey = "whatsapp_evolution_instance";
 const defaultWebhookUrl = "https://apijarvis.juninnzxtec.com.br/api/whatsapp/webhook";
@@ -155,10 +155,11 @@ export const evolutionManagerService = {
 
   async getSafeStatus(userId: string) {
     const config = await this.getConfig(userId);
-    const state = isConfigured(config) ? await this.getConnectionState(userId, config.instance) : null;
+    const allowed = isJarvisInstanceAllowed(config.instance);
+    const state = allowed && isConfigured(config) ? await this.getConnectionState(userId, config.instance) : null;
     return {
-      status: isConfigured(config) ? "configured" : "not_configured",
-      configured: isConfigured(config),
+      status: !allowed ? "forbidden_instance" : isConfigured(config) ? "configured" : "not_configured",
+      configured: allowed && isConfigured(config),
       apiUrlConfigured: Boolean(config.apiUrl),
       apiKeyConfigured: Boolean(config.apiKey),
       instanceConfigured: Boolean(config.instance),
@@ -188,6 +189,7 @@ export const evolutionManagerService = {
   },
 
   async createInstance(userId: string, instanceName: string) {
+    if (!isJarvisInstanceAllowed(instanceName)) return forbiddenJarvisInstanceResponse();
     const config = await this.getConfig(userId);
     if (!config.apiUrl || !config.apiKey) return { status: "not_configured", message: "Configure URL e API key da Evolution antes de criar instancia." };
     try {
@@ -214,6 +216,7 @@ export const evolutionManagerService = {
   async connectInstance(userId: string, instanceName?: string) {
     const config = await this.getConfig(userId);
     const instance = instanceName || config.instance;
+    if (!isJarvisInstanceAllowed(instance)) return forbiddenJarvisInstanceResponse();
     if (!isConfigured({ ...config, instance })) return { status: "not_configured", message: "Configure URL, API key e instancia da Evolution antes de gerar QR Code." };
     try {
       const response = await firstSupported<unknown>({ ...config, instance }, [
@@ -233,6 +236,7 @@ export const evolutionManagerService = {
   async getConnectionState(userId: string, instanceName?: string) {
     const config = await this.getConfig(userId);
     const instance = instanceName || config.instance;
+    if (!isJarvisInstanceAllowed(instance)) return { ...forbiddenJarvisInstanceResponse(), connectionState: "unknown" };
     if (!isConfigured({ ...config, instance })) return { status: "not_configured", instance, connectionState: "unknown", message: "Evolution API nao configurada." };
     try {
       const response = await requestEvolution<unknown>({ ...config, instance }, "get", `/instance/connectionState/${encodeURIComponent(instance)}`);
@@ -247,6 +251,7 @@ export const evolutionManagerService = {
   async logoutInstance(userId: string, instanceName?: string) {
     const config = await this.getConfig(userId);
     const instance = instanceName || config.instance;
+    if (!isJarvisInstanceAllowed(instance)) return forbiddenJarvisInstanceResponse();
     if (!isConfigured({ ...config, instance })) return { status: "not_configured", message: "Evolution API nao configurada." };
     try {
       await firstSupported(config, [
@@ -262,6 +267,7 @@ export const evolutionManagerService = {
   async restartInstance(userId: string, instanceName?: string) {
     const config = await this.getConfig(userId);
     const instance = instanceName || config.instance;
+    if (!isJarvisInstanceAllowed(instance)) return forbiddenJarvisInstanceResponse();
     if (!isConfigured({ ...config, instance })) return { status: "not_configured", message: "Evolution API nao configurada." };
     try {
       await firstSupported(config, [
@@ -277,6 +283,7 @@ export const evolutionManagerService = {
   async deleteInstance(userId: string, instanceName?: string) {
     const config = await this.getConfig(userId);
     const instance = instanceName || config.instance;
+    if (!isJarvisInstanceAllowed(instance)) return forbiddenJarvisInstanceResponse();
     if (!isConfigured({ ...config, instance })) return { status: "not_configured", message: "Evolution API nao configurada." };
     try {
       const response = await firstSupported<unknown>(config, [
@@ -310,6 +317,7 @@ export const evolutionManagerService = {
   async resetInstance(userId: string, instanceName?: string) {
     const config = await this.getConfig(userId);
     const instance = instanceName || config.instance;
+    if (!isJarvisInstanceAllowed(instance)) return forbiddenJarvisInstanceResponse();
     if (!isConfigured({ ...config, instance })) return { status: "not_configured", message: "Evolution API nao configurada." };
     const steps: Array<{ action: string; status: string; message: string }> = [];
 
@@ -359,6 +367,7 @@ export const evolutionManagerService = {
   async configureWebhook(userId: string, instanceName?: string, webhookUrl = defaultWebhookUrl) {
     const config = await this.getConfig(userId);
     const instance = instanceName || config.instance;
+    if (!isJarvisInstanceAllowed(instance)) return { ...forbiddenJarvisInstanceResponse(), webhookUrl };
     if (!isConfigured({ ...config, instance })) return { status: "not_configured", message: "Evolution API nao configurada.", webhookUrl };
     const payloads = [
       {
@@ -395,7 +404,9 @@ export const evolutionManagerService = {
 
   async testConnection(userId: string) {
     const config = await this.getConfig(userId);
+    if (!isJarvisInstanceAllowed(config.instance)) return forbiddenJarvisInstanceResponse();
     if (!isConfigured(config)) return { status: "not_configured", message: "Evolution API nao configurada." };
     return this.getConnectionState(userId, config.instance);
   }
 };
+

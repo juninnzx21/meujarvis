@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const productionApiUrl =
-  typeof window !== "undefined" && window.location.hostname === "jarvis.juninnzxtec.com.br"
+  typeof window !== "undefined" && (window.jarvisDesktop || window.location.hostname === "jarvis.juninnzxtec.com.br")
     ? "https://apijarvis.juninnzxtec.com.br/api"
     : "/api";
 
@@ -20,3 +20,4 @@ export function friendlyError(error: unknown) {
   if (axios.isAxiosError(error)) return error.response?.data?.message || error.message;
   return error instanceof Error ? error.message : "Erro inesperado";
 }
+

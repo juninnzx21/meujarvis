@@ -12,4 +12,10 @@ describe("StatusPill", () => {
     render(<StatusPill status="nao configurado" />);
     expect(screen.getByText("nao configurado")).toBeInTheDocument();
   });
+
+  it("renders reserved integrations as blocked", () => {
+    render(<StatusPill status="forbidden_instance" />);
+    expect(screen.getByText("bloqueado")).toBeInTheDocument();
+  });
 });
+

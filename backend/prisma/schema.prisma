@@ -214,6 +214,7 @@ model User {
   systemLogs            SystemLog[]
   settings              Setting[]
   whatsappMessages      WhatsAppMessage[]
+  homeAssistantDevices  HomeAssistantDevice[]
 }
 
 model Conversation {
@@ -362,6 +363,23 @@ model Setting {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, key])
+}
+
+model HomeAssistantDevice {
+  id           String   @id @default(cuid())
+  userId       String
+  entityId     String
+  name         String
+  area         String?
+  domain       String
+  enabled      Boolean  @default(true)
+  capabilities Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, entityId])
+  @@index([userId, enabled])
 }
 
 model WhatsAppMessage {
@@ -573,3 +591,4 @@ model DocumentChunk {
 
   @@unique([documentId, chunkIndex])
 }
+

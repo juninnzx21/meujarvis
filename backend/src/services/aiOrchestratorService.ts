@@ -116,7 +116,7 @@ export const aiOrchestratorService = {
     }
 
     if (intent.name === "home_assistant.conversation") {
-      const result = await homeAssistantService.conversation(content);
+      const result = await homeAssistantService.conversation(content, userId);
       return {
         reply: result.status === "success" ? "Comando enviado ao Home Assistant." : "Home Assistant nao esta configurado. Defina HOME_ASSISTANT_URL e HOME_ASSISTANT_TOKEN.",
         intent: "home_assistant.conversation",
@@ -136,9 +136,10 @@ export const aiOrchestratorService = {
       { role: "system", content: `Ferramentas disponiveis para chamadas futuras: ${toolSummary}. Nesta versao, execute somente pelas regras seguras do backend.` },
       { role: "system", content: `Memorias relevantes: ${memories.map((m) => `${m.title}: ${m.content}`).join(" | ") || "nenhuma"}` },
       { role: "user", content }
-    ]);
+    ], userId);
     const safeResponse = isLocalFallbackReply(response) ? buildMemoryFallbackReply(content, memories) || response : response;
     await writeSystemLog({ userId, module: "chat", action: "reply", message: "Resposta do JARVIS gerada" });
     return { reply: safeResponse, intent: "chat.normal" };
   }
 };
+

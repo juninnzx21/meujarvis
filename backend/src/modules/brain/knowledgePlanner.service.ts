@@ -11,10 +11,11 @@ export class KnowledgePlannerService {
     if (intent === "integration.configure" || intent === "deploy.help") base.push("getIntegrationStatus", "getRecentLogs");
     if (intent === "whatsapp.configure") base.push("getWhatsappStatus", "getWebhookUrl");
     if (intent === "n8n.workflow") base.push("getN8nStatus", "listWorkflows");
-    if (intent === "home.action") base.push("getHomeStatus", "listEntities", "prepareSafeAction");
+    if (intent === "home.action") base.push("getHomeStatus", "listEntities", "executeHomeAssistantDevice", "prepareSafeAction");
     if (mode === "deep") base.push("searchMemories");
     return Array.from(new Set(base)).slice(0, mode === "quick" ? 3 : 8);
   }
 }
 
 export const knowledgePlannerService = new KnowledgePlannerService();
+

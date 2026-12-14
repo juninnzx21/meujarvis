@@ -14,6 +14,7 @@ export const commands = [
   { id: "n8n.test", title: "testar n8n", example: "testar n8n", safety: "safe" },
   { id: "whatsapp.test", title: "testar WhatsApp", example: "testar WhatsApp", safety: "safe" },
   { id: "home.test", title: "testar Home Assistant", example: "testar Home Assistant", safety: "safe" },
+  { id: "home.device", title: "controlar dispositivo autorizado", example: "abrir o Codex no PC do escritorio", safety: "confirmation_required" },
   { id: "light.on", title: "ligar luz", example: "ligar luz light.sala", safety: "safe" },
   { id: "light.off", title: "desligar luz", example: "desligar luz light.sala", safety: "safe" },
   { id: "report.daily", title: "gerar resumo do dia", example: "gerar resumo do dia", safety: "safe" },
@@ -59,3 +60,4 @@ export async function runCommand(userId: string, phrase: string) {
   await writeSystemLog({ userId, module: "commands", action: intent, message: "Comando executado pela central", metadata: { phrase, intent } });
   return { intent, result };
 }
+

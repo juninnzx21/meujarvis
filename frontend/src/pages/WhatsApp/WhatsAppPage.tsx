@@ -5,6 +5,11 @@ import { api, friendlyError } from "../../services/api";
 
 const webhookUrl = "https://apijarvis.juninnzxtec.com.br/api/whatsapp/webhook";
 
+function isReservedInstance(instance: string) {
+  const normalized = instance.trim().toLowerCase().replace(/[_\s]+/g, "-");
+  return ["meta-locadora", "meta-locadora-api", "metalocadora"].includes(normalized);
+}
+
 type EvolutionState = {
   status?: string;
   configured?: boolean;
@@ -36,6 +41,7 @@ export function WhatsAppPage() {
     if (state === "disconnected") return "disconnected";
     return state;
   }, [evolution.connectionState]);
+  const reservedInstance = isReservedInstance(config.instance);
 
   async function load() {
     const [statusRes, configRes, evolutionRes] = await Promise.all([
@@ -62,6 +68,10 @@ export function WhatsAppPage() {
 
   async function saveConfig(event: FormEvent) {
     event.preventDefault();
+    if (reservedInstance) {
+      setMessage("A instância da Meta Locadora é exclusiva dela. Configure uma instância própria do JARVIS.");
+      return;
+    }
     if (/^https?:\/\//i.test(config.apiKey.trim())) {
       setMessage("O campo API Key recebeu uma URL. Cole a chave da Evolution API, nao o webhook.");
       return;
@@ -236,10 +246,11 @@ export function WhatsAppPage() {
             <input type="checkbox" checked={config.autoReply} onChange={(e) => setConfig({ ...config, autoReply: e.target.checked })} />
           </label>
           <div className="flex flex-wrap gap-3">
-            <button className="btn btn-primary"><Save size={18} /> Salvar configuracao</button>
-            <button type="button" onClick={testConnection} className="btn btn-ghost"><FlaskConical size={18} /> Testar conexao</button>
+            <button className="btn btn-primary" disabled={reservedInstance}><Save size={18} /> Salvar configuracao</button>
+            <button type="button" onClick={testConnection} className="btn btn-ghost" disabled={reservedInstance}><FlaskConical size={18} /> Testar conexao</button>
             <button type="button" onClick={clearConfig} className="btn btn-ghost"><Trash2 size={18} /> Limpar</button>
           </div>
+          {reservedInstance && <p className="rounded-xl border border-amber-300/20 bg-amber-400/10 p-3 text-sm text-amber-100">Esta instância é reservada à Meta Locadora. O JARVIS bloqueou QR Code, webhook, testes e envio para preservar a separação.</p>}
           <div className="grid gap-3 text-sm text-slate-400 md:grid-cols-2">
             <span>URL: {status.apiUrlConfigured ? "configurada" : "ausente"}</span>
             <span>Instancia: {status.instanceConfigured ? status.instance : "ausente"}</span>
@@ -254,10 +265,10 @@ export function WhatsAppPage() {
             <span className="rounded-full bg-white/5 px-3 py-1 text-xs font-bold text-slate-200">{connectionLabel}</span>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <button type="button" onClick={createInstance} className="btn btn-ghost"><Wifi size={18} /> Criar instancia</button>
-            <button type="button" onClick={() => refreshConnectionState().catch((error) => setMessage(friendlyError(error)))} className="btn btn-ghost"><RefreshCw size={18} /> Verificar status</button>
-            <button type="button" onClick={generateQr} className="btn btn-primary"><QrCode size={18} /> Gerar QR Code</button>
-            <button type="button" onClick={logoutInstance} className="btn btn-ghost"><LogOut size={18} /> Desconectar</button>
+            <button type="button" onClick={createInstance} className="btn btn-ghost" disabled={reservedInstance}><Wifi size={18} /> Criar instancia</button>
+            <button type="button" onClick={() => refreshConnectionState().catch((error) => setMessage(friendlyError(error)))} className="btn btn-ghost" disabled={reservedInstance}><RefreshCw size={18} /> Verificar status</button>
+            <button type="button" onClick={generateQr} className="btn btn-primary" disabled={reservedInstance}><QrCode size={18} /> Gerar QR Code</button>
+            <button type="button" onClick={logoutInstance} className="btn btn-ghost" disabled={reservedInstance}><LogOut size={18} /> Desconectar</button>
           </div>
           {polling && <p className="rounded-xl bg-cyan-400/10 p-3 text-sm text-cyan-100">Aguardando conexao do WhatsApp...</p>}
           {evolution.qrCodeDataUrl && evolution.connectionState !== "connected" && (
@@ -287,7 +298,7 @@ export function WhatsAppPage() {
             onChange={(event) => setResetConfirmation(event.target.value)}
             placeholder="Digite RESETAR EVOLUTION para confirmar"
           />
-          <button type="button" onClick={resetEvolutionInstance} className="btn border-red-400/40 bg-red-500/15 text-red-100 hover:bg-red-500/25">
+          <button type="button" onClick={resetEvolutionInstance} disabled={reservedInstance} className="btn border-red-400/40 bg-red-500/15 text-red-100 hover:bg-red-500/25">
             <Trash2 size={18} /> Resetar instancia
           </button>
         </div>
@@ -306,7 +317,7 @@ export function WhatsAppPage() {
               <button type="button" className="btn btn-ghost" onClick={() => navigator.clipboard?.writeText(webhookUrl)}><Copy size={18} /> Copiar</button>
             </div>
           </div>
-          <button type="button" onClick={configureWebhook} className="btn btn-primary"><ShieldCheck size={18} /> Configurar webhook automaticamente</button>
+          <button type="button" onClick={configureWebhook} disabled={reservedInstance} className="btn btn-primary"><ShieldCheck size={18} /> Configurar webhook automaticamente</button>
           {evolution.manualActionRequired && (
             <div className="rounded-xl bg-amber-400/10 p-4 text-sm text-amber-100">
               <p className="font-bold">Acao manual necessaria</p>
@@ -323,7 +334,7 @@ export function WhatsAppPage() {
             <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
             Confirmo que este e um envio individual de teste autorizado.
           </label>
-          <button className="btn btn-primary"><Send size={18} /> Enviar teste</button>
+          <button className="btn btn-primary" disabled={reservedInstance}><Send size={18} /> Enviar teste</button>
           <div className="rounded-xl bg-white/5 p-3 text-sm text-slate-400">
             <p className="font-bold text-slate-200">Teste real no WhatsApp</p>
             <p>ei jarvis status do sistema</p>
@@ -336,3 +347,4 @@ export function WhatsAppPage() {
     </section>
   );
 }
+
