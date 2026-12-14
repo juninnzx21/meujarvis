@@ -5,7 +5,10 @@ import type { BrainContext, BrainMode, BrainSourceItem } from "./brain.types.js"
 import { toolRegistryService } from "./toolRegistry.service.js";
 
 function excerpt(value: unknown, max = 420) {
-  return String(redactSensitive(value ?? "")).replace(/\s+/g, " ").trim().slice(0, max);
+  const safeValue = value && typeof value === "object"
+    ? JSON.stringify(redactSensitive(value))
+    : String(redactSensitive(value ?? ""));
+  return safeValue.replace(/\s+/g, " ").trim().slice(0, max);
 }
 
 function source(type: BrainSourceItem["type"], title: string, value: unknown, id?: string, score?: number): BrainSourceItem {
@@ -61,3 +64,4 @@ export class ContextBuilderService {
 }
 
 export const contextBuilderService = new ContextBuilderService();
+

@@ -44,7 +44,7 @@ export function detectIntent(content: string): DetectedIntent {
   if (/mande mensagem para|enviar whatsapp|whatsapp para/i.test(normalized)) {
     return { name: "whatsapp.confirmation_required", confidence: 0.9, requiresConfirmation: true, reason: "external_message" };
   }
-  if (/ligar luz|desligar luz|acenda|apague|temperatura|ativar cena|sensores|fechadura|port[aã]o|alarme/i.test(normalized)) {
+  if (/\b(abra|abrir|iniciar|execute|executar|ligar|desligar|acender|apagar|aumentar|diminuir|silenciar|pausar|continuar|parar|proxima|anterior)\b.*\b(codex|steam|google|youtube|netflix|volume|pc|computador|luz|claro|tv|dispositivo)|ligar luz|desligar luz|acenda|apague|temperatura|ativar cena|sensores|fechadura|port[aã]o|alarme/i.test(normalized)) {
     if (sensitiveHomePattern.test(normalized)) {
       return { name: "home_assistant.confirmation_required", confidence: 0.92, requiresConfirmation: true, reason: "sensitive_home_action" };
     }
@@ -53,3 +53,4 @@ export function detectIntent(content: string): DetectedIntent {
 
   return { name: "chat.normal", confidence: 0.5 };
 }
+

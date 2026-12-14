@@ -25,6 +25,7 @@ export const brainTools: BrainToolDefinition[] = [
   { name: "listPendingImports", description: "Lista importacoes pendentes de revisao.", safety: "safe", category: "Financeiro" },
   { name: "detectDuplicates", description: "Resume duplicatas de importacao.", safety: "safe", category: "Financeiro" },
   { name: "searchDocuments", description: "Busca documentos e trechos redigidos.", safety: "safe", category: "Documentos" },
+  { name: "searchInternet", description: "Pesquisa a web com fontes citadas para perguntas de conhecimento e informações atuais.", safety: "safe", category: "Internet" },
   { name: "listDocuments", description: "Lista documentos do usuario.", safety: "safe", category: "Documentos" },
   { name: "getN8nStatus", description: "Consulta status do n8n.", safety: "safe", category: "n8n" },
   { name: "listWorkflows", description: "Lista workflows locais conhecidos.", safety: "safe", category: "n8n" },
@@ -34,6 +35,7 @@ export const brainTools: BrainToolDefinition[] = [
   { name: "getWebhookUrl", description: "Retorna webhook oficial do WhatsApp.", safety: "safe", category: "WhatsApp" },
   { name: "getHomeStatus", description: "Consulta status Home Assistant.", safety: "safe", category: "Home Assistant" },
   { name: "listEntities", description: "Lista entidades se configurado.", safety: "safe", category: "Home Assistant" },
+  { name: "executeHomeAssistantDevice", description: "Executa uma acao somente em dispositivo autorizado pelo usuario.", safety: "confirmation_required", category: "Home Assistant" },
   { name: "prepareSafeAction", description: "Prepara acao de casa inteligente com confirmacao quando sensivel.", safety: "confirmation_required", category: "Home Assistant" }
 ];
 
@@ -82,8 +84,15 @@ export class ToolRegistryService {
       if (tool === "getWhatsappStatus") return ok(tool, await whatsappService.status(userId));
       if (tool === "getEvolutionStatus") return ok(tool, await whatsappService.status(userId));
       if (tool === "getWebhookUrl") return ok(tool, { webhookUrl: publicIntegrationUrls.whatsappWebhookUrl });
-      if (tool === "getHomeStatus") return ok(tool, await homeAssistantService.status());
-      if (tool === "listEntities") return ok(tool, await homeAssistantService.entities());
+      if (tool === "getHomeStatus") return ok(tool, await homeAssistantService.status(userId));
+      if (tool === "listEntities") return ok(tool, await homeAssistantService.entities(userId));
+      if (tool === "executeHomeAssistantDevice") {
+        const result = await homeAssistantService.executeDeviceCommand(userId, input.message || input.query || "");
+        if (result.status === "success") return ok(tool, { executed: true });
+        if (result.status === "confirmation_required") return { tool, status: "confirmation_required", message: result.message };
+        if (result.status === "not_configured") return { tool, status: "not_configured", message: result.message };
+        return { tool, status: "error", message: result.message || "Dispositivo nao autorizado ou comando nao reconhecido." };
+      }
       if (tool === "createMemory" || tool === "createTransactionDraft" || tool === "triggerSafeWorkflow" || tool === "prepareSafeAction") {
         return { tool, status: "confirmation_required", message: "Ferramenta preparada, mas exige confirmacao explicita antes de qualquer efeito real." };
       }
@@ -95,3 +104,4 @@ export class ToolRegistryService {
 }
 
 export const toolRegistryService = new ToolRegistryService();
+

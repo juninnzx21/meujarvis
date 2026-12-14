@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Save, ShieldCheck } from "lucide-react";
+import { RotateCcw, Save, ShieldCheck } from "lucide-react";
 import { api } from "../../services/api";
+import { loadJarvisPermissions, resetJarvisPermissions } from "../../services/permissionsService";
 
 const booleanKeys = ["voice_enabled", "whatsapp_enabled", "whatsapp_auto_reply", "n8n_enabled", "home_assistant_enabled", "formal_mode", "require_confirmation_for_sensitive_actions"];
 
@@ -8,6 +9,7 @@ export function SettingsPage() {
   const [settings, setSettings] = useState<Record<string, any>>({});
   const [health, setHealth] = useState<Record<string, any>>({});
   const [saved, setSaved] = useState(false);
+  const [localPermissions, setLocalPermissions] = useState(loadJarvisPermissions());
 
   useEffect(() => {
     Promise.all([api.get("/settings"), api.get("/health/full")]).then(([settingsRes, healthRes]) => {
@@ -20,6 +22,12 @@ export function SettingsPage() {
     await api.put("/settings", settings);
     setSaved(true);
     setTimeout(() => setSaved(false), 1600);
+  }
+
+  function reviewLocalPermissions() {
+    resetJarvisPermissions();
+    setLocalPermissions(loadJarvisPermissions());
+    window.dispatchEvent(new Event("jarvis:permissions-needed"));
   }
 
   return (
@@ -48,9 +56,15 @@ export function SettingsPage() {
             <span>Home Assistant: {health.homeAssistantConfigured ? "configurado" : "nao configurado"}</span>
           </div>
         </div>
+        <div className="rounded-2xl border border-violet-400/20 bg-violet-400/5 p-4 text-sm text-slate-300">
+          <p className="mb-2 flex items-center gap-2 font-semibold text-white"><ShieldCheck size={18} className="text-violet-200" /> Permissoes deste computador</p>
+          <p className="mb-3">Microfone: {localPermissions.microphone ? "permitido" : "pendente"} · Comandos locais: {localPermissions.localControl ? "permitidos" : "pendentes"}</p>
+          <button type="button" onClick={reviewLocalPermissions} className="btn btn-ghost"><RotateCcw size={16} /> Revisar permissoes</button>
+        </div>
         <button onClick={save} className="btn btn-primary"><Save size={18} /> Salvar preferencias</button>
         {saved && <span className="ml-3 text-cyan-200">Salvo.</span>}
       </div>
     </section>
   );
 }
+

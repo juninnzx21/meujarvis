@@ -33,8 +33,8 @@ router.delete("/conversations/:id", asyncHandler(async (req, res) => {
   res.status(204).send();
 }));
 
-router.post("/send", validate(z.object({ content: z.string().min(1), conversationId: z.string().optional(), mode: z.enum(["quick", "normal", "deep"]).optional() })), asyncHandler(async (req, res) => {
-  const { content, conversationId, mode } = req.body;
+router.post("/send", validate(z.object({ content: z.string().min(1), conversationId: z.string().optional(), mode: z.enum(["quick", "normal", "deep"]).optional(), desktopCompanion: z.boolean().optional() })), asyncHandler(async (req, res) => {
+  const { content, conversationId, mode, desktopCompanion } = req.body;
   let conversation = conversationId
     ? await prisma.conversation.findFirst({ where: { id: conversationId, userId: req.user!.id } })
     : null;
@@ -45,16 +45,17 @@ router.post("/send", validate(z.object({ content: z.string().min(1), conversatio
     });
   }
 
+  const history = await prisma.message.findMany({ where: { conversationId: conversation.id, role: { in: ["user", "assistant"] } }, orderBy: { createdAt: "desc" }, take: 12, select: { role: true, content: true } });
   const userMessage = await prisma.message.create({ data: { conversationId: conversation.id, role: "user", content } });
-  const result = await brainService.ask({ userId: req.user!.id, message: content, source: "chat", mode: mode ?? "normal", allowExternalAI: true, allowTools: true });
+  const result = await brainService.ask({ userId: req.user!.id, message: content, source: "chat", mode: mode ?? "normal", allowExternalAI: true, allowTools: true, desktopCompanion, history: history.reverse().map((item) => ({ role: item.role as "user" | "assistant", content: item.content })) });
   const assistantMessage = await prisma.message.create({
-    data: { conversationId: conversation.id, role: "assistant", content: result.reply, metadata: { intent: result.intent, agent: result.agent, confidence: result.confidence, needsConfirmation: result.needsConfirmation } }
+    data: { conversationId: conversation.id, role: "assistant", content: result.reply, metadata: { intent: result.intent, agent: result.agent, confidence: result.confidence, needsConfirmation: result.needsConfirmation, usedSources: result.usedSources } }
   });
   res.json({ conversation, userMessage, assistantMessage, reply: result.reply, intent: result.intent, agent: result.agent, confidence: result.confidence, usedSources: result.usedSources, usedTools: result.usedTools, needsConfirmation: result.needsConfirmation, draftAction: result.draftAction, suggestedNextActions: result.suggestedNextActions });
 }));
 
-router.post("/stream", validate(z.object({ content: z.string().min(1), conversationId: z.string().optional(), mode: z.enum(["quick", "normal", "deep"]).optional() })), asyncHandler(async (req, res) => {
-  const { content, conversationId, mode } = req.body;
+router.post("/stream", validate(z.object({ content: z.string().min(1), conversationId: z.string().optional(), mode: z.enum(["quick", "normal", "deep"]).optional(), desktopCompanion: z.boolean().optional() })), asyncHandler(async (req, res) => {
+  const { content, conversationId, mode, desktopCompanion } = req.body;
   let conversation = conversationId
     ? await prisma.conversation.findFirst({ where: { id: conversationId, userId: req.user!.id } })
     : null;
@@ -65,19 +66,21 @@ router.post("/stream", validate(z.object({ content: z.string().min(1), conversat
     });
   }
 
+  const history = await prisma.message.findMany({ where: { conversationId: conversation.id, role: { in: ["user", "assistant"] } }, orderBy: { createdAt: "desc" }, take: 12, select: { role: true, content: true } });
   await prisma.message.create({ data: { conversationId: conversation.id, role: "user", content } });
-  const result = await brainService.ask({ userId: req.user!.id, message: content, source: "chat", mode: mode ?? "normal", allowExternalAI: true, allowTools: true });
+  const result = await brainService.ask({ userId: req.user!.id, message: content, source: "chat", mode: mode ?? "normal", allowExternalAI: true, allowTools: true, desktopCompanion, history: history.reverse().map((item) => ({ role: item.role as "user" | "assistant", content: item.content })) });
   const assistantMessage = await prisma.message.create({
-    data: { conversationId: conversation.id, role: "assistant", content: result.reply, metadata: { intent: result.intent, agent: result.agent, streamingFallback: true } }
+    data: { conversationId: conversation.id, role: "assistant", content: result.reply, metadata: { intent: result.intent, agent: result.agent, streamingFallback: true, usedSources: result.usedSources } }
   });
 
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
-  res.write(`event: metadata\ndata: ${JSON.stringify({ conversationId: conversation.id, messageId: assistantMessage.id, intent: result.intent, agent: result.agent })}\n\n`);
+  res.write(`event: metadata\ndata: ${JSON.stringify({ conversationId: conversation.id, messageId: assistantMessage.id, intent: result.intent, agent: result.agent, usedSources: result.usedSources })}\n\n`);
   res.write(`event: token\ndata: ${JSON.stringify({ content: result.reply })}\n\n`);
   res.write(`event: done\ndata: ${JSON.stringify({ ok: true })}\n\n`);
   res.end();
 }));
 
 export default router;
+
