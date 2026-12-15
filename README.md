@@ -116,6 +116,8 @@ O login de demonstração só deve ser usado em desenvolvimento. Em produção, 
 
 O companion Windows abre a interface React empacotada localmente dentro do Electron. A janela não depende do site público para renderizar: um servidor HTTP local temporário serve o `renderer-dist` e a API continua sendo acessada somente por HTTPS. O programa usa instância única, bandeja e botão flutuante. O microfone é solicitado apenas após o clique explícito em ativar voz; operações locais continuam limitadas à política segura e às confirmações do Windows.
 
+Após o primeiro login, o companion guarda somente o JWT da sessão em um arquivo protegido pelo `safeStorage` do Electron (DPAPI no Windows). Assim, reiniciar o JARVIS ou o computador restaura a sessão sem pedir login novamente, desde que o token ainda esteja válido. O logout remove a sessão protegida; um token expirado ou inválido também é apagado automaticamente. O token nunca é exibido, gravado em logs ou enviado para fora da API oficial.
+
 ## Fase 7 - Financeiro inteligente
 
 O JARVIS agora possui modulo financeiro nativo para contas bancarias, categorias, lancamentos, importacao de extratos e relatorios.

@@ -575,3 +575,10 @@ O instalador x64 foi reconstruído e instalado em `E:\jarvis-home-assistant\JARV
 - Frontend validado com typecheck, build e 37 testes; a imagem `juninnzx-jarvis-frontend:20261214-voice` foi publicada na VPS e o rollback anterior permanece preservado.
 - A habilitação do microfone no Windows/navegador continua sendo uma ação do usuário; nenhuma política de privacidade do sistema foi alterada automaticamente.
 
+## Sessao persistente do companion Windows — 2026-12-15
+
+- O login do JARVIS Desktop agora restaura a sessão entre reinícios do aplicativo e do Windows usando `safeStorage` do Electron (DPAPI), sem expor o JWT ao sistema de arquivos em texto claro.
+- O renderer acessa o armazenamento apenas pelos handlers IPC `jarvis:session-load`, `jarvis:session-save` e `jarvis:session-clear`, todos protegidos pela validação de origem já existente.
+- Logout, token expirado ou token inválido limpam a sessão protegida. A restauração só ocorre enquanto o `/api/auth/me` confirmar o JWT.
+- Desktop e frontend passaram em typecheck/build e testes; a suíte backend completa continua dependente de `DATABASE_URL` e `JWT_SECRET` locais.
+- O instalador x64 foi gerado em `desktop/release/JARVIS 2.0 Desktop Setup 2.0.0.exe` (111.311.377 bytes; SHA-256 `0561953B5AABBB48CDE1171B125A103D135FA6328F25EB6A6DEDFD506A1BF196`).

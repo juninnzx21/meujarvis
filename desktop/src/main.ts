@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, session, shell, Tray } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, session, shell, Tray } from "electron";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
@@ -13,6 +13,7 @@ const OFFICIAL_API_ORIGIN = "https://apijarvis.juninnzxtec.com.br";
 const LOCAL_RENDERER_PATH = path.resolve(__dirname, "../renderer-dist/index.html");
 const HOTKEY = "CommandOrControl+Shift+J";
 const START_HIDDEN_ARG = "--jarvis-start-hidden";
+const PERSISTED_SESSION_FILE = "jarvis-session.bin";
 type Outcome = { handled: boolean; message?: string; error?: string };
 
 let windowRef: BrowserWindow | null = null;
@@ -45,6 +46,45 @@ function trustedSender(sender: Electron.WebContents) {
 
 function trustedRequestOrigin(origin: string) {
   return origin === TRUSTED_ORIGIN || Boolean(localRendererOrigin && origin === localRendererOrigin);
+}
+
+function persistedSessionPath() {
+  return path.join(app.getPath("userData"), PERSISTED_SESSION_FILE);
+}
+
+async function loadPersistedSession() {
+  if (!safeStorage.isEncryptionAvailable()) return null;
+  try {
+    const encrypted = await readFile(persistedSessionPath());
+    if (!encrypted.length || encrypted.length > 64 * 1024) return null;
+    const token = safeStorage.decryptString(encrypted).trim();
+    return token.length <= 16 * 1024 ? token || null : null;
+  } catch {
+    return null;
+  }
+}
+
+async function savePersistedSession(value: string) {
+  const token = value.trim();
+  if (!safeStorage.isEncryptionAvailable() || !token || token.length > 16 * 1024) return false;
+  const destination = persistedSessionPath();
+  const temporary = `${destination}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, safeStorage.encryptString(token), { flag: "wx", mode: 0o600 });
+    await rename(temporary, destination);
+    return true;
+  } catch {
+    try { await unlink(temporary); } catch { /* arquivo temporário pode não existir */ }
+    return false;
+  }
+}
+
+async function clearPersistedSession() {
+  try { await unlink(persistedSessionPath()); }
+  catch (error) {
+    if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
+  }
+  return true;
 }
 
 const rendererMimeTypes: Record<string, string> = {
@@ -440,6 +480,18 @@ if (!singleInstanceLock) {
     if (!trustedSender(event.sender) || event.senderFrame !== event.sender.mainFrame) return false;
     microphoneAuthorizedUntil = Date.now() + 60_000;
     return true;
+  });
+  ipcMain.handle("jarvis:session-load", (event) => {
+    if (!trustedSender(event.sender) || event.senderFrame !== event.sender.mainFrame) return null;
+    return loadPersistedSession();
+  });
+  ipcMain.handle("jarvis:session-save", (event, value: unknown) => {
+    if (!trustedSender(event.sender) || event.senderFrame !== event.sender.mainFrame) return false;
+    return savePersistedSession(typeof value === "string" ? value : "");
+  });
+  ipcMain.handle("jarvis:session-clear", (event) => {
+    if (!trustedSender(event.sender) || event.senderFrame !== event.sender.mainFrame) return false;
+    return clearPersistedSession();
   });
   ipcMain.handle("jarvis:local-command", (event, text: unknown) => {
     if (!trustedSender(event.sender) || event.senderFrame !== event.sender.mainFrame) return { handled: true, error: "Origem não autorizada." } satisfies Outcome;

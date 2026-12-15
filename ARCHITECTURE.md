@@ -96,6 +96,7 @@ A pagina Voz usa Web Speech API quando disponivel, envia transcricao para `POST 
 - `writeSystemLog` tambem redige metadata antes de persistir no banco.
 - Middleware global nao vaza stack em producao.
 - Shell arbitrario, acoes destrutivas, spam e dispositivos criticos sem confirmacao sao bloqueados.
+- No companion Windows, o JWT da sessão é criptografado com `safeStorage`/DPAPI e acessado pelo renderer somente via IPC com validação de origem. Logout e tokens expirados removem o arquivo protegido; o renderer não persiste credenciais em texto claro como mecanismo de restauração.
 
 ## Banco de dados
 

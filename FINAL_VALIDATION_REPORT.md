@@ -624,3 +624,12 @@ O frontend também passou a oferecer um diagnóstico agregado sem envio real de 
 - O reconhecimento pode continuar bloqueado pelo Windows ou pelo navegador até que o usuário habilite o microfone para o JARVIS; isso não é alterado pelo deploy.
 - Companion: `npm run validate` e `npm run dist:win` aprovados; instalador x64 gerado com SHA-256 `7D311FE235EA9FF28A42C9BA431E60EF26882F3FAF0488EBFD4D4D2C94058341`.
 
+## Sessao persistente do JARVIS Desktop — 2026-12-15
+
+- Implementado armazenamento seguro do JWT com `safeStorage`/DPAPI e handlers IPC de carregar, salvar e limpar sessão.
+- O fluxo React restaura a sessão no início, valida `/auth/me` antes de abrir o painel e apaga tokens expirados; o logout remove a sessão protegida.
+- Desktop: `npm run validate` aprovado (typecheck, build e 5 testes).
+- Frontend: `npm run validate` aprovado (typecheck, 37 testes e build; permanece apenas o aviso conhecido de bundle acima de 500 kB).
+- Backend: `prisma generate`, typecheck e typecheck de seeds passaram; os testes de integração não iniciaram por ausência local de `DATABASE_URL` e `JWT_SECRET`.
+- A publicação do instalador/VPS ainda requer gerar o novo artefato desktop e executar o canal de deploy autorizado; a mudança não altera credenciais existentes.
+- Instalador x64 gerado e validado como PE (`MZ`): 111.311.377 bytes, SHA-256 `0561953B5AABBB48CDE1171B125A103D135FA6328F25EB6A6DEDFD506A1BF196`; o `app.asar` contém os três handlers de sessão.
