@@ -18,6 +18,7 @@ backend/dist/
 frontend/dist/
 desktop/dist/
 desktop/release/
+desktop/renderer-dist/
 desktop/.npm-cache/
 desktop/.tmp/
 frontend/public/downloads/*.exe
