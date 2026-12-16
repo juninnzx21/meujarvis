@@ -113,10 +113,17 @@ export const ttsService = {
     const speechmaConfigured = hasVoice("speechma", value);
     const elevenlabsConfigured = hasVoice("elevenlabs", value);
     const anyRemoteConfigured = fishAudioConfigured || speechmaConfigured || elevenlabsConfigured;
+    const browserFallback = value.provider === "browser" || (value.provider === "auto" && !anyRemoteConfigured);
+    const selectedProviderConfigured = value.provider === "auto"
+      ? anyRemoteConfigured
+      : value.provider === "browser"
+        ? true
+        : hasVoice(value.provider, value);
     return {
       provider: value.provider,
       autoPreferredProvider: value.autoPreferredProvider,
-      status: value.provider === "browser" || (value.provider === "auto" ? anyRemoteConfigured : hasVoice(value.provider, value)) ? "configured" : "not_configured",
+      status: browserFallback || selectedProviderConfigured ? "configured" : "not_configured",
+      browserFallback,
       fishAudio: { configured: fishAudioConfigured, apiKeyConfigured: Boolean(value.fishAudioApiKey), apiKeyMasked: value.fishAudioApiKey ? maskSecret(value.fishAudioApiKey) : "", voiceId: value.fishAudioVoiceId },
       speechma: { configured: speechmaConfigured, apiKeyConfigured: Boolean(value.speechmaApiKey), apiKeyMasked: value.speechmaApiKey ? maskSecret(value.speechmaApiKey) : "", voiceId: value.speechmaVoiceId },
       elevenlabs: { configured: elevenlabsConfigured, apiKeyConfigured: Boolean(value.elevenlabsApiKey), apiKeyMasked: value.elevenlabsApiKey ? maskSecret(value.elevenlabsApiKey) : "", voiceId: value.elevenlabsVoiceId, modelId: value.elevenlabsModelId }
@@ -215,6 +222,11 @@ export const ttsService = {
     if (!text.trim() || text.length > 5000) throw new Error("O texto deve ter entre 1 e 5.000 caracteres.");
     const value = await config(userId);
     if (value.provider === "browser") return { status: "browser" as const };
+    const anyRemoteConfigured = (["fish_audio", "elevenlabs", "speechma"] as RemoteTtsProvider[]).some((provider) => hasVoice(provider, value));
+    // The browser SpeechSynthesis engine is a real, zero-credential fallback.
+    // Do not turn a normal first-run configuration into an API error just
+    // because no paid voice provider has been connected yet.
+    if (value.provider === "auto" && !anyRemoteConfigured) return { status: "browser" as const };
     const order: RemoteTtsProvider[] = value.provider === "auto"
       ? [value.autoPreferredProvider, ...(["fish_audio", "elevenlabs", "speechma"] as RemoteTtsProvider[]).filter((item) => item !== value.autoPreferredProvider)]
       : [value.provider];
@@ -240,19 +252,19 @@ export const ttsService = {
       } catch (error) {
         const status = axios.isAxiosError(error) ? error.response?.status : undefined;
         failed.push(`${provider}: ${status ? `HTTP ${status}` : "falha de transporte"}`);
-        await writeSystemLog({ userId, module: "integrations", action: "tts_synthesis_failed", level: "error", message: "Falha na síntese de voz; credenciais e texto não foram registrados.", metadata: { provider, httpStatus: status ?? null, automaticFallback: value.provider === "auto" } });
-        const rejectedWithoutSynthesis = status !== undefined && [400, 401, 402, 403, 404, 422, 429].includes(status);
-        if (value.provider !== "auto" || !rejectedWithoutSynthesis) throw error;
+        await writeSystemLog({ userId, module: "integrations", action: "tts_synthesis_failed", level: value.provider === "auto" ? "warning" : "error", message: "Falha na síntese de voz; credenciais e texto não foram registrados.", metadata: { provider, httpStatus: status ?? null, automaticFallback: value.provider === "auto" } });
+        if (value.provider !== "auto") throw error;
+        // Auto mode must remain usable when a remote provider is offline or
+        // out of quota. The browser fallback is handled by the frontend.
       }
     }
-    await writeSystemLog({ userId, module: "integrations", action: "tts_all_providers_unavailable", level: "error", message: "Nenhum provedor de voz configurado conseguiu gerar áudio.", metadata: { providersTried: order.length } });
-    throw new Error(`Não foi possível gerar a voz do JARVIS. Verifique as chaves, as vozes e as cotas. ${failed.join("; ")}`);
+    await writeSystemLog({ userId, module: "integrations", action: "tts_browser_fallback", level: "warning", message: "Provedores remotos indisponíveis; a voz local do navegador será usada.", metadata: { providersTried: order.length, reasons: failed.slice(0, 3) } });
+    return { status: "browser" as const };
   },
 
   async test(userId: string) {
-    const value = await config(userId);
     const result = await this.synthesize(userId, "Teste de voz do JARVIS. A configuração de áudio está funcionando.");
-    if (result.status === "browser") return { status: "not_configured", message: "Selecione um provedor remoto para testar a API." };
+    if (result.status === "browser") return { status: "success", provider: "browser", audioBytes: 0, message: "Voz local do navegador disponível; nenhum provedor remoto foi necessário." };
     return { status: "success", provider: result.provider, audioBytes: result.audio.length };
   }
 };

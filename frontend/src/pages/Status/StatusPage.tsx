@@ -72,7 +72,8 @@ export function StatusPage() {
         ))}
       </div>
       <div className="glass rounded-2xl p-5">
-        <h3 className="mb-4 flex items-center gap-2 font-bold text-white"><AlertTriangle size={18} /> Ultimas falhas</h3>
+        <h3 className="mb-1 flex items-center gap-2 font-bold text-white"><AlertTriangle size={18} /> Alertas recentes</h3>
+        <p className="mb-4 text-xs text-slate-500">Somente erros e avisos acionáveis das últimas 24 horas. Auditorias de segurança ficam em Logs.</p>
         <div className="space-y-3">
           {failures.length === 0 && <p className="rounded-xl bg-white/5 p-3 text-sm text-slate-400">Nenhuma falha recente registrada.</p>}
           {failures.map((log: any) => (

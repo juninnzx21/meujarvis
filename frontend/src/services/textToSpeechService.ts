@@ -104,7 +104,9 @@ async function getRemoteProvider(): Promise<RemoteTtsProvider> {
   if (remoteProviderCache && remoteProviderCache.expiresAt > Date.now()) return remoteProviderCache.provider;
   try {
     const result = await api.get("/voice/tts/status");
-    const provider = result.data?.status === "configured" ? result.data.provider as RemoteTtsProvider : "none";
+    const provider = result.data?.browserFallback
+      ? "browser"
+      : result.data?.status === "configured" ? result.data.provider as RemoteTtsProvider : "none";
     remoteProviderCache = { provider, expiresAt: Date.now() + 60_000 };
     return provider;
   } catch { return "none"; }

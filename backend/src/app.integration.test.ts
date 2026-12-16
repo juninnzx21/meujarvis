@@ -117,6 +117,7 @@ describe("JARVIS Home AI API", () => {
     await prisma.memory.deleteMany({ where: { title: { startsWith: "Teste automatizado" } } });
     await prisma.task.deleteMany({ where: { title: { startsWith: "Teste automatizado" } } });
     await prisma.setting.deleteMany({ where: { userId, key: { in: ["finance_api_url", "finance_api_token", "n8n_webhook_url", "n8n_api_key", "openai_api_key", "openai_model", "gemini_api_key", "gemini_model", "ai_primary_provider", "ollama_base_url", "ollama_model"] } } });
+    await prisma.setting.deleteMany({ where: { userId, key: { startsWith: "tts_" } } });
     if (schedulerTaskIds.length > 0) {
       await prisma.task.deleteMany({ where: { id: { in: schedulerTaskIds } } });
     }
@@ -152,6 +153,7 @@ describe("JARVIS Home AI API", () => {
     expect(full.body.observability.uptimeSeconds).toEqual(expect.any(Number));
     expect(full.body.observability.logsCount).toEqual(expect.any(Number));
     expect(Array.isArray(full.body.observability.recentFailures)).toBe(true);
+    expect(full.body.observability.recentFailures.every((item: { level: string }) => ["error", "warning"].includes(item.level))).toBe(true);
   });
 
   it("persists chat conversations and messages", async () => {
@@ -1154,6 +1156,24 @@ describe("JARVIS Home AI API", () => {
     expect(safeReset.body.status).toBe("confirmation_required");
 
     await prisma.setting.deleteMany({ where: { userId, key: { startsWith: "home_assistant" } } });
+  });
+
+  it("keeps voice available locally when no remote provider is configured", async () => {
+    await prisma.setting.deleteMany({ where: { userId, key: { startsWith: "tts_" } } });
+    const saved = await request(app)
+      .put("/api/integrations/config/tts")
+      .set(auth())
+      .send({ provider: "auto", autoPreferredProvider: "fish_audio" })
+      .expect(200);
+    expect(saved.body.providers.tts).toMatchObject({ status: "configured", browserFallback: true });
+
+    await request(app)
+      .post("/api/voice/speech")
+      .set(auth())
+      .send({ text: "Teste de voz local" })
+      .expect(204);
+
+    await prisma.setting.deleteMany({ where: { userId, key: { startsWith: "tts_" } } });
   });
 
   it("stores AI provider keys encrypted and routes user chat through the selected model", async () => {

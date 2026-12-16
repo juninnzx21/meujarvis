@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Copy, RefreshCw, Save, ShieldCheck } from "lucide-react";
 import { api, friendlyError } from "../../services/api";
+import { testVoice } from "../../services/textToSpeechService";
 
 const defaultUrls = {
   frontendPublicUrl: "https://jarvis.juninnzxtec.com.br",
@@ -164,7 +165,11 @@ export function IntegrationSettingsPage() {
     setMessage("Gerando áudio de teste no provedor selecionado...");
     try {
       const result = await api.post("/voice/speech", { text: "Olá! Esta é uma mensagem de teste de voz do JARVIS." }, { responseType: "blob" });
-      if (!result.data || result.data.size === 0) throw new Error("O provedor não retornou áudio.");
+      if (result.status === 204 || !result.data || result.data.size === 0) {
+        const played = await testVoice();
+        setMessage(played ? "Voz local do navegador reproduzida com sucesso. Configure um provedor remoto apenas se quiser uma voz gerada no servidor." : "O navegador não disponibilizou a voz local.");
+        return;
+      }
       const audioUrl = URL.createObjectURL(result.data);
       const player = new Audio(audioUrl);
       player.onended = () => URL.revokeObjectURL(audioUrl);
