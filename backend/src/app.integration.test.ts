@@ -454,7 +454,7 @@ describe("JARVIS Home AI API", () => {
 
   it("classifies Gemini quota, model and key failures while keeping local fallback", async () => {
     const previousKey = env.GEMINI_API_KEY;
-    env.GEMINI_API_KEY = `AIza${"c".repeat(36)}`;
+    env.GEMINI_API_KEY = `gemini-test-key-${"c".repeat(12)}`;
     try {
       vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 429, data: { error: { status: "RESOURCE_EXHAUSTED" } } } });
       const quotaReply = await geminiService.complete([{ role: "user", content: "teste quota gemini" }]);
@@ -475,7 +475,7 @@ describe("JARVIS Home AI API", () => {
 
   it("uses Gemini when OpenAI fails and Gemini is configured", async () => {
     const previousKey = env.GEMINI_API_KEY;
-    env.GEMINI_API_KEY = `AIza${"d".repeat(36)}`;
+    env.GEMINI_API_KEY = `gemini-test-key-${"d".repeat(12)}`;
     openAiService.setClientForTests({
       chat: {
         completions: {
@@ -1157,8 +1157,8 @@ describe("JARVIS Home AI API", () => {
   });
 
   it("stores AI provider keys encrypted and routes user chat through the selected model", async () => {
-    const openAiKey = `sk-proj-test-${"a".repeat(36)}`;
-    const geminiKey = `AIza${"b".repeat(36)}`;
+    const openAiKey = `openai-test-key-${"a".repeat(24)}`;
+    const geminiKey = `gemini-test-key-${"b".repeat(24)}`;
     await request(app).put("/api/integrations/config/openai").set(auth()).send({ apiKey: openAiKey, model: "gpt-4o-mini" }).expect(200)
       .expect((res) => {
         expect(res.body.providers.openai).toMatchObject({ configured: true, keyConfigured: true, source: "painel", model: "gpt-4o-mini" });
