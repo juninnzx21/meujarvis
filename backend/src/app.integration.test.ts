@@ -623,6 +623,7 @@ describe("JARVIS Home AI API", () => {
   it("groups mocked Home Assistant entities and blocks sensitive actions without confirmation", async () => {
     const previous = homeAssistantService.configured;
     homeAssistantService.configured = true;
+    await homeAssistantService.saveConfig(userId, { url: "http://home-assistant.test", token: "test-home-assistant-token" });
     vi.mocked(axios.get).mockResolvedValueOnce({
       status: 200,
       data: [
@@ -659,6 +660,7 @@ describe("JARVIS Home AI API", () => {
     vi.mocked(axios.post).mockResolvedValueOnce({ status: 200, data: [{ ok: true }] });
     const light = await request(app).post("/api/home-assistant/light").set(auth()).send({ entityId: "light.sala", action: "turn_on" }).expect(200);
     expect(light.body.status).toBe("success");
+    await prisma.setting.deleteMany({ where: { userId, key: { startsWith: "home_assistant" } } });
     homeAssistantService.configured = previous;
   });
 
