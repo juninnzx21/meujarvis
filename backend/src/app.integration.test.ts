@@ -1165,7 +1165,7 @@ describe("JARVIS Home AI API", () => {
       .set(auth())
       .send({ provider: "auto", autoPreferredProvider: "fish_audio" })
       .expect(200);
-    expect(saved.body.providers.tts).toMatchObject({ status: "configured", browserFallback: true });
+    expect(saved.body).toMatchObject({ status: "configured", browserFallback: true });
 
     await request(app)
       .post("/api/voice/speech")
