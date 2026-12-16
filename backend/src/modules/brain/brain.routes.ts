@@ -18,7 +18,7 @@ const askSchema = z.object({
 });
 
 const draftActionSchema = z.object({
-  draftAction: z.record(z.unknown()).refine((action) => Object.keys(action).length > 0)
+  draftAction: z.record(z.string(), z.unknown()).refine((action) => Object.keys(action).length > 0)
 }).strict();
 
 router.post("/ask", validate(askSchema), asyncHandler(brainController.ask));

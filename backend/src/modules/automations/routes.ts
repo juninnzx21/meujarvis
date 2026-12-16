@@ -18,7 +18,7 @@ const schema = z.object({
   description: z.string().optional().nullable(),
   triggerType: z.enum(["manual", "webhook", "schedule", "ai_command"]).default("manual"),
   actionType: z.enum(["n8n", "whatsapp", "home_assistant", "internal"]),
-  config: z.record(z.unknown()).default({}),
+  config: z.record(z.string(), z.unknown()).default({}),
   enabled: z.boolean().default(true)
 });
 

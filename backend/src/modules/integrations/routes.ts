@@ -66,7 +66,7 @@ router.post("/audit/safe", safeAuditLimiter, asyncHandler(async (req, res) => re
 router.get("/setup/:provider", validate(setupProviderSchema, "params"), asyncHandler(async (req, res) => {
   res.json(await integrationSetupService.get(req.user!.id, req.params.provider as never));
 }));
-router.put("/setup/:provider", validate(setupProviderSchema, "params"), validate(z.record(z.unknown())), asyncHandler(async (req, res) => {
+router.put("/setup/:provider", validate(setupProviderSchema, "params"), validate(z.record(z.string(), z.unknown())), asyncHandler(async (req, res) => {
   assertAdmin(req.user!.role);
   res.json(await integrationSetupService.save(req.user!.id, req.params.provider as never, req.body));
 }));
@@ -86,7 +86,7 @@ router.post("/setup/:provider/reset-safe", validate(setupProviderSchema, "params
   res.json(await integrationSetupService.resetSafe(req.user!.id, req.params.provider as never, String(req.body?.confirm || "")));
 }));
 
-router.put("/config/:provider", validate(providerSchema, "params"), validate(z.record(z.unknown())), asyncHandler(async (req, res) => {
+router.put("/config/:provider", validate(providerSchema, "params"), validate(z.record(z.string(), z.unknown())), asyncHandler(async (req, res) => {
   assertAdmin(req.user!.role);
   res.json(await integrationConfigService.saveProvider(req.user!.id, req.params.provider as never, req.body));
 }));

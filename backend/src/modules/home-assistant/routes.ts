@@ -19,7 +19,7 @@ router.post("/devices", validate(z.object({ entityId: z.string().regex(/^[a-z0-9
 router.delete("/devices/:id", validate(z.object({ id: z.string().min(1) }), "params"), asyncHandler(async (req, res) => {
   res.json(await homeAssistantService.unclaimDevice(req.user!.id, String(req.params.id)));
 }));
-router.post("/call-service", validate(z.object({ domain: z.string(), service: z.string(), data: z.record(z.unknown()).default({}), confirmed: z.boolean().optional() })), asyncHandler(async (req, res) => {
+router.post("/call-service", validate(z.object({ domain: z.string(), service: z.string(), data: z.record(z.string(), z.unknown()).default({}), confirmed: z.boolean().optional() })), asyncHandler(async (req, res) => {
   res.json(await homeAssistantService.callService(req.body.domain, req.body.service, req.body.data, req.user!.id, req.body.confirmed));
 }));
 router.post("/light", validate(z.object({ entityId: z.string().min(3), action: z.enum(["turn_on", "turn_off"]) })), asyncHandler(async (req, res) => {
