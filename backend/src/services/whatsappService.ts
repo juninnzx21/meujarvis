@@ -21,6 +21,17 @@ type WhatsAppRuntimeConfig = {
   source: "settings" | "env";
 };
 
+export const forbiddenJarvisInstanceMessage = "A instancia da Meta Locadora e reservada e nao pode ser controlada pelo JARVIS.";
+
+export function isJarvisInstanceAllowed(instance: string) {
+  const normalized = asString(instance).toLowerCase().replace(/[_\s]+/g, "-");
+  return !["meta-locadora", "meta-locadora-api", "metalocadora"].includes(normalized);
+}
+
+export function forbiddenJarvisInstanceResponse() {
+  return { status: "forbidden_instance" as const, message: forbiddenJarvisInstanceMessage };
+}
+
 function asString(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
 }
@@ -105,10 +116,11 @@ export const whatsappService = {
   },
   async status(userId?: string) {
     const config = await this.runtimeConfig(userId);
+    const allowed = isJarvisInstanceAllowed(config.instance);
     return {
-      configured: this.isConfigured(config),
+      configured: allowed && this.isConfigured(config),
       autoReply: config.autoReply,
-      status: this.isConfigured(config) ? "configured" : "not_configured",
+      status: !allowed ? "forbidden_instance" : this.isConfigured(config) ? "configured" : "not_configured",
       source: config.source,
       apiUrlConfigured: Boolean(config.apiUrl),
       apiKeyConfigured: Boolean(config.apiKey),
@@ -122,6 +134,7 @@ export const whatsappService = {
     return this.status(userId);
   },
   async saveConfig(userId: string, input: { apiUrl: string; apiKey?: string; instance: string; autoReply: boolean }) {
+    if (!isJarvisInstanceAllowed(input.instance)) return forbiddenJarvisInstanceResponse();
     const current = await this.runtimeConfig(userId);
     const apiKey = input.apiKey?.trim() ? input.apiKey.trim() : current.apiKey;
     const entries: Array<[string, Prisma.InputJsonValue]> = [
@@ -228,7 +241,7 @@ export const whatsappService = {
       buffer = Buffer.from(response.data);
     }
     if (!buffer || buffer.length === 0) return { status: "audio_unavailable", text: "", message: "Recebi o audio, mas nao consegui baixar/transcrever. Envie em texto ou reenvie o audio." };
-    const transcribed = await openAiService.transcribeAudio({ buffer, mimeType: inbound.mimeType, filename: "whatsapp-audio.ogg" });
+    const transcribed = await openAiService.transcribeAudio({ buffer, mimeType: inbound.mimeType, filename: "whatsapp-audio.ogg" }, userId);
     if (transcribed.text) {
       await writeSystemLog({ userId, module: "whatsapp", action: "audio_transcribed", message: "Audio WhatsApp transcrito com sucesso", metadata: { phone: inbound.cleanPhone, bytes: buffer.length } });
     }
@@ -263,6 +276,7 @@ export const whatsappService = {
   },
   async configureWebhook(userId: string, webhookUrl: string) {
     const config = await this.runtimeConfig(userId);
+    if (!isJarvisInstanceAllowed(config.instance)) return forbiddenJarvisInstanceResponse();
     if (!this.isConfigured(config)) {
       await writeSystemLog({ userId, level: "warning", module: "whatsapp", action: "configure_webhook", message: "Evolution API nao configurada" });
       return {
@@ -297,6 +311,7 @@ export const whatsappService = {
   async send(phone: string, content: string, userId?: string) {
     if (!this.isValidPhone(phone)) return { status: "invalid_phone", message: "Numero deve conter apenas digitos, com DDI, entre 10 e 15 caracteres." };
     const config = await this.runtimeConfig(userId);
+    if (!isJarvisInstanceAllowed(config.instance)) return forbiddenJarvisInstanceResponse();
     if (!this.isConfigured(config)) {
       await writeSystemLog({ userId, level: "warning", module: "whatsapp", action: "send", message: "WhatsApp nao configurado" });
       return { status: "not_configured", message: "Evolution API nao configurada." };
@@ -314,3 +329,4 @@ export const whatsappService = {
     return { status: "success", data: response.data };
   }
 };
+

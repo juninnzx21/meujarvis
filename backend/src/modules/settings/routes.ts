@@ -14,7 +14,7 @@ router.get("/", asyncHandler(async (req, res) => {
   res.json({ settings: Object.fromEntries(rows.map((row) => [row.key, publicSettingValue(row.key, row.value)])) });
 }));
 
-router.put("/", validate(z.record(z.unknown())), asyncHandler(async (req, res) => {
+router.put("/", validate(z.record(z.string(), z.unknown())), asyncHandler(async (req, res) => {
   await Promise.all(Object.entries(req.body).map(([key, value]) => prisma.setting.upsert({
     where: { userId_key: { userId: req.user!.id, key } },
     update: { value: encryptSettingValue(key, value) as never },

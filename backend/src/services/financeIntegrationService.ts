@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../prisma/client.js";
 import { writeSystemLog } from "./systemLogService.js";
 import { decryptSettingValue, encryptSettingValue, maskSecret } from "./encryptionService.js";
+import { financialPlanningService } from "./financialPlanningService.js";
 
 const keys = {
   apiUrl: "finance_api_url",
@@ -81,7 +82,37 @@ function cleanDescription(text: string) {
 }
 
 function looksFinancial(text: string) {
-  return /(pix|comprovante|nota fiscal|nf-e|nfe|boleto|entrada|saida|saída|recebi|paguei|valor|despesa|receita|extrato|resumo financeiro|saldo|saldo do mês|saldo do mes|atualizar saldo|atualiza saldo)/i.test(text);
+  return /(pix|comprovante|nota fiscal|nf-e|nfe|boleto|entrada|saida|saída|recebi|paguei|valor|despesa|receita|extrato|resumo financeiro|situação financeira|situacao financeira|compromisso|d[ií]vida|saldo|saldo do mês|saldo do mes|atualizar saldo|atualiza saldo)/i.test(text);
+}
+
+function isDebtRequest(text: string) {
+  return /(d[ií]vida|d[ií]vidas|contas?\s+a\s+pagar|cobran[cç]a|faturamento\s+das?\s+d[ií]vidas|parcelas?\s+da\s+d[ií]vida)/i.test(text);
+}
+
+function debtResponse() {
+  return "Identifiquei uma obrigação financeira. Para não distorcer seu faturamento, não lancei esse valor como entrada ou saída. Informe credor, valor, vencimento e parcelas; o JARVIS pode registrar isso no planejamento separado e manter o livro-caixa intacto.";
+}
+
+function formatMoney(value: unknown) {
+  const amount = Number(value ?? 0);
+  return amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+async function planningSummary(userId: string) {
+  const current = await financialPlanningService.current(userId);
+  if (!current.snapshot && !current.obligations.length) return null;
+  const pendingTotal = current.obligations.reduce((total, item) => total + Number(item.amount), 0);
+  const snapshot = current.snapshot;
+  const lines = [
+    "Situação financeira planejada pelo JARVIS:",
+    snapshot?.bankBalance !== null && snapshot?.bankBalance !== undefined ? `Saldo bancário do snapshot: ${formatMoney(snapshot.bankBalance)}` : "Saldo bancário: não informado",
+    snapshot?.cashBalance !== null && snapshot?.cashBalance !== undefined ? `Dinheiro em espécie: ${formatMoney(snapshot.cashBalance)}` : "Dinheiro em espécie: não informado",
+    snapshot?.grossRevenue !== null && snapshot?.grossRevenue !== undefined ? `Faturamento registrado: ${formatMoney(snapshot.grossRevenue)}` : "Faturamento registrado: não informado",
+    `Compromissos pendentes: ${current.obligations.length} (${formatMoney(pendingTotal)})`
+  ];
+  if (snapshot?.dailyGrossTarget !== null && snapshot?.dailyGrossTarget !== undefined) lines.push(`Meta bruta diária: ${formatMoney(snapshot.dailyGrossTarget)}`);
+  lines.push("Esses valores são um snapshot de planejamento e não substituem a conciliação do extrato.");
+  return lines.join("\n");
 }
 
 function extractItems(payload: unknown): Array<Record<string, unknown>> {
@@ -101,6 +132,7 @@ function isInvalidFinancialAccountError(error: unknown) {
 }
 
 export const financeIntegrationService = {
+  isDebtRequest,
   async runtimeConfig(userId: string): Promise<FinanceConfig> {
     const rows = await prisma.setting.findMany({ where: { userId, key: { in: Object.values(keys) } } });
     const settings = Object.fromEntries(rows.map((row) => [row.key, row.value]));
@@ -158,14 +190,24 @@ export const financeIntegrationService = {
   },
   async authenticate(userId: string, input: { apiUrl: string; email: string; password: string; defaultAccountName?: string }) {
     const apiUrl = normalizeApiUrl(input.apiUrl);
-    const response = await axios.request({
-      method: "post",
-      url: `${apiUrl}/api/v1/auth/login`,
-      data: { email: input.email, password: input.password },
-      headers: { Accept: "application/json" },
-      timeout: 20000
-    });
+    let response;
+    try {
+      response = await axios.request({
+        method: "post",
+        url: `${apiUrl}/api/v1/auth/login`,
+        data: { email: input.email, password: input.password, device_name: "JARVIS VPS" },
+        headers: { Accept: "application/json" },
+        timeout: 20000
+      });
+    } catch (error) {
+      const statusCode = axios.isAxiosError(error) ? error.response?.status : undefined;
+      await writeSystemLog({ userId, level: "warning", module: "finance", action: "auth_failed", message: "Falha ao autenticar no Controle Financeiro", metadata: { statusCode } });
+      return { status: "error", message: statusCode === 422 || statusCode === 401 ? "Credenciais do Controle Financeiro recusadas. Confira o e-mail e a senha." : "Nao foi possivel conectar ao Controle Financeiro." };
+    }
     const data = response.data?.data ?? response.data;
+    if (data?.requires_2fa === true && typeof data?.challenge_token === "string") {
+      return { status: "requires_2fa", challengeToken: data.challenge_token, message: "Informe o codigo temporario do autenticador do Controle Financeiro." };
+    }
     const token = data?.token ?? data?.access_token;
     const email = data?.user?.email ?? input.email;
     if (!token) {
@@ -179,9 +221,53 @@ export const financeIntegrationService = {
       defaultAccountName: input.defaultAccountName || "PJ DO INTER",
       defaultAccountId: ""
     });
-    const accountId = await this.resolveDefaultAccountId(userId);
+    let accountId: string | undefined;
+    try {
+      accountId = await this.resolveDefaultAccountId(userId);
+    } catch {
+      await writeSystemLog({ userId, level: "warning", module: "finance", action: "account_list_unavailable", message: "Autenticacao concluida, mas nao foi possivel listar as contas financeiras" });
+    }
     await writeSystemLog({ userId, module: "finance", action: "auth_login", message: "Controle financeiro vinculado ao JARVIS", metadata: { email, defaultAccountApplied: Boolean(accountId) } });
     return { ...(await this.status(userId)), message: "Controle financeiro vinculado com sucesso." };
+  },
+  async completeAuthenticationChallenge(userId: string, input: { apiUrl: string; email: string; challengeToken: string; code: string; defaultAccountName?: string }) {
+    const apiUrl = normalizeApiUrl(input.apiUrl);
+    let response;
+    try {
+      response = await axios.request({
+        method: "post",
+        url: `${apiUrl}/api/v1/two-factor/challenge`,
+        data: { challenge_token: input.challengeToken, code: input.code },
+        headers: { Accept: "application/json" },
+        timeout: 20000
+      });
+    } catch (error) {
+      const statusCode = axios.isAxiosError(error) ? error.response?.status : undefined;
+      await writeSystemLog({ userId, level: "warning", module: "finance", action: "auth_2fa_failed", message: "Falha na confirmacao 2FA do Controle Financeiro", metadata: { statusCode } });
+      return { status: "error", message: statusCode === 422 || statusCode === 401 ? "Codigo 2FA invalido ou expirado. Inicie a vinculacao novamente." : "Nao foi possivel validar o codigo 2FA." };
+    }
+    const data = response.data?.data ?? response.data;
+    const token = data?.token ?? data?.access_token;
+    if (!token) {
+      await writeSystemLog({ userId, level: "warning", module: "finance", action: "auth_2fa_failed", message: "Controle Financeiro nao retornou token apos 2FA" });
+      return { status: "error", message: "O Controle Financeiro nao concluiu a autenticacao." };
+    }
+    const email = data?.user?.email ?? input.email;
+    await this.saveConfig(userId, {
+      apiUrl,
+      token: String(token),
+      userEmail: String(email),
+      defaultAccountName: input.defaultAccountName || "PJ DO INTER",
+      defaultAccountId: ""
+    });
+    let accountId: string | undefined;
+    try {
+      accountId = await this.resolveDefaultAccountId(userId);
+    } catch {
+      await writeSystemLog({ userId, level: "warning", module: "finance", action: "account_list_unavailable", message: "Autenticacao 2FA concluida, mas nao foi possivel listar as contas financeiras" });
+    }
+    await writeSystemLog({ userId, module: "finance", action: "auth_login", message: "Controle Financeiro vinculado ao JARVIS apos 2FA", metadata: { email, defaultAccountApplied: Boolean(accountId) } });
+    return { ...(await this.status(userId)), message: "Controle Financeiro vinculado com sucesso." };
   },
   async disconnect(userId: string) {
     await prisma.setting.deleteMany({ where: { userId, key: { in: [keys.token, keys.userEmail, keys.defaultAccountId] } } });
@@ -330,11 +416,14 @@ export const financeIntegrationService = {
     return result;
   },
   async handleWhatsAppText(userId: string, text: string) {
-    if (/resumo|extrato|saldo|atualizar saldo|atualiza saldo|financeiro do mes|financeiro do mês/i.test(text)) {
+    if (isDebtRequest(text)) return (await planningSummary(userId)) ?? debtResponse();
+    if (/resumo|extrato|saldo|situação financeira|situacao financeira|atualizar saldo|atualiza saldo|financeiro do mes|financeiro do mês/i.test(text)) {
       const summary = await this.monthlySummary(userId);
-      if (summary.status !== "success") return "Controle financeiro ainda nao esta configurado ou nao respondeu.";
-      const data = (summary.data as any)?.data ?? summary.data;
-      return `Resumo financeiro do mes: entradas R$ ${data.income ?? 0}, saidas R$ ${data.expense ?? 0}, despesas pagas R$ ${data.paid_expense ?? 0}, pendentes R$ ${data.pending_expense ?? 0}.`;
+      if (summary.status === "success") {
+        const data = (summary.data as any)?.data ?? summary.data;
+        return `Resumo financeiro do mes: entradas R$ ${data.income ?? 0}, saidas R$ ${data.expense ?? 0}, despesas pagas R$ ${data.paid_expense ?? 0}, pendentes R$ ${data.pending_expense ?? 0}.`;
+      }
+      return (await planningSummary(userId)) ?? "Controle financeiro ainda nao esta configurado ou nao respondeu.";
     }
     if (!looksFinancial(text)) return null;
     const parsed = this.parseFinancialText(text);
@@ -346,3 +435,4 @@ export const financeIntegrationService = {
     return `${parsed.type === "income" ? "Entrada" : "Saida"} registrada no controle financeiro: ${parsed.description}, R$ ${parsed.amount.toFixed(2)}. Conta: ${accountLabel}.`;
   }
 };
+

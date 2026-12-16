@@ -14,7 +14,7 @@ const schema = z.object({
   name: z.string().min(2),
   description: z.string().optional().nullable(),
   triggerType: z.enum(["manual", "schedule", "webhook", "ai_command"]).default("manual"),
-  config: z.record(z.unknown()).default({}),
+  config: z.record(z.string(), z.unknown()).default({}),
   enabled: z.boolean().default(true)
 });
 

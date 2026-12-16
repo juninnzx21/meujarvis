@@ -12,13 +12,19 @@ export async function getHealth(full = false) {
   let database = "ok";
   let logsCount = 0;
   let recentFailures: unknown[] = [];
+  const recentFailureSince = new Date(Date.now() - 24 * 60 * 60 * 1000);
   try {
     await prisma.$queryRaw`SELECT 1`;
     if (full) {
       const [count, failures] = await Promise.all([
         prisma.systemLog.count(),
         prisma.systemLog.findMany({
-          where: { level: { in: ["error", "warning", "security"] } },
+          // Security/audit events such as a confirmation_required or an
+          // invalid login are intentionally kept in the Logs page, but they
+          // are not application failures. Restrict this dashboard list to
+          // actionable error/warning events from the last 24 hours so stale
+          // incidents do not look like a current outage.
+          where: { level: { in: ["error", "warning"] }, createdAt: { gte: recentFailureSince } },
           orderBy: { createdAt: "desc" },
           take: 8,
           select: { id: true, level: true, module: true, action: true, message: true, createdAt: true }

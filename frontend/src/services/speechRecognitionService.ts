@@ -1,3 +1,5 @@
+import { saveJarvisPermission } from "./permissionsService";
+
 type RecognitionCallback = (text: string) => void;
 type ErrorCallback = (message: string) => void;
 
@@ -29,6 +31,19 @@ export function isSpeechRecognitionSupported() {
   return typeof window !== "undefined" && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
 }
 
+export async function requestMicrophonePermission() {
+  if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) return false;
+  if (typeof window !== "undefined" && window.jarvisDesktop && !(await window.jarvisDesktop.authorizeMicrophone())) return false;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach((track) => track.stop());
+    saveJarvisPermission("microphone", true);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function onTranscript(callback: RecognitionCallback) {
   transcriptHandler = callback;
 }
@@ -37,7 +52,13 @@ export function onError(callback: ErrorCallback) {
   errorHandler = callback;
 }
 
-export function startListening(options: { lang?: string; onStart?: () => void; onEnd?: () => void } = {}) {
+export function startListening(options: {
+  lang?: string;
+  onStart?: () => void;
+  onEnd?: () => void;
+  onTranscript?: RecognitionCallback;
+  onError?: ErrorCallback;
+} = {}) {
   if (!isSpeechRecognitionSupported()) {
     errorHandler?.("Reconhecimento de voz indisponivel neste navegador. Use o campo de texto.");
     return false;
@@ -50,13 +71,20 @@ export function startListening(options: { lang?: string; onStart?: () => void; o
   activeRecognition.onstart = options.onStart;
   activeRecognition.onend = options.onEnd;
   activeRecognition.onerror = (event) => {
-    errorHandler?.(event.error === "not-allowed" ? "Permissao do microfone negada pelo navegador." : "Nao foi possivel capturar o audio agora.");
+    const denied = event.error === "not-allowed" || event.error === "service-not-allowed";
+    (options.onError || errorHandler)?.(denied ? "Permissao do microfone ou do servico de reconhecimento negada pelo navegador." : "Nao foi possivel capturar o audio agora.");
   };
   activeRecognition.onresult = (event) => {
     const transcript = event.results?.[0]?.[0]?.transcript || "";
-    transcriptHandler?.(transcript);
+    (options.onTranscript || transcriptHandler)?.(transcript);
   };
-  activeRecognition.start();
+  try {
+    activeRecognition.start();
+  } catch {
+    activeRecognition = null;
+    (options.onError || errorHandler)?.("Nao foi possivel iniciar o reconhecimento de voz agora.");
+    return false;
+  }
   return true;
 }
 
@@ -64,3 +92,4 @@ export function stopListening() {
   activeRecognition?.stop();
   activeRecognition = null;
 }
+

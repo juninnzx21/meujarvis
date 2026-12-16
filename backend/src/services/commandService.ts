@@ -2,7 +2,7 @@ import { homeAssistantService } from "./homeAssistantService.js";
 import { n8nService } from "./n8nService.js";
 import { whatsappService } from "./whatsappService.js";
 import { aiOrchestratorService } from "./aiOrchestratorService.js";
-import { buildDailySummary, buildTaskReport } from "./reportService.js";
+import { buildDailySummary, buildSystemReport, buildTaskReport, reportKindFromText, sendReportToWhatsApp } from "./reportService.js";
 import { writeSystemLog } from "./systemLogService.js";
 
 export const commands = [
@@ -14,6 +14,7 @@ export const commands = [
   { id: "n8n.test", title: "testar n8n", example: "testar n8n", safety: "safe" },
   { id: "whatsapp.test", title: "testar WhatsApp", example: "testar WhatsApp", safety: "safe" },
   { id: "home.test", title: "testar Home Assistant", example: "testar Home Assistant", safety: "safe" },
+  { id: "home.device", title: "controlar dispositivo autorizado", example: "abrir o Codex no PC do escritorio", safety: "confirmation_required" },
   { id: "light.on", title: "ligar luz", example: "ligar luz light.sala", safety: "safe" },
   { id: "light.off", title: "desligar luz", example: "desligar luz light.sala", safety: "safe" },
   { id: "report.daily", title: "gerar resumo do dia", example: "gerar resumo do dia", safety: "safe" },
@@ -27,6 +28,12 @@ function extractLightEntity(text: string) {
 
 export async function runCommand(userId: string, phrase: string) {
   const normalized = phrase.toLowerCase();
+  const requestedReportKind = reportKindFromText(phrase);
+  const wantsWhatsAppDelivery = Boolean(
+    requestedReportKind &&
+    /(whatsapp|zap)/.test(normalized) &&
+    /(enviar|envia|mandar|manda)/.test(normalized)
+  );
   let result: unknown;
   let intent = "chat";
   if (/testar n8n/.test(normalized)) {
@@ -44,10 +51,13 @@ export async function runCommand(userId: string, phrase: string) {
   } else if (/desligar luz/.test(normalized)) {
     intent = "light.off";
     result = await homeAssistantService.setLight(extractLightEntity(phrase), "turn_off", userId);
-  } else if (/resumo do dia/.test(normalized)) {
+  } else if (/status do sistema|sa[uú]de|health/.test(normalized) || requestedReportKind === "system") {
+    intent = "report.system";
+    result = await buildSystemReport(userId);
+  } else if (/resumo do dia/.test(normalized) || requestedReportKind === "daily-summary") {
     intent = "report.daily";
     result = await buildDailySummary(userId);
-  } else if (/pend[eê]ncias|atrasado/.test(normalized)) {
+  } else if (/pend[eê]ncias|atrasado/.test(normalized) || requestedReportKind === "tasks") {
     intent = "report.tasks";
     result = await buildTaskReport(userId);
   } else if (/preparar mensagem para/.test(normalized)) {
@@ -56,6 +66,11 @@ export async function runCommand(userId: string, phrase: string) {
   } else {
     result = await aiOrchestratorService.process(userId, phrase);
   }
+  if (wantsWhatsAppDelivery && requestedReportKind) {
+    const delivery = await sendReportToWhatsApp(userId, requestedReportKind);
+    result = { report: result, delivery };
+  }
   await writeSystemLog({ userId, module: "commands", action: intent, message: "Comando executado pela central", metadata: { phrase, intent } });
   return { intent, result };
 }
+

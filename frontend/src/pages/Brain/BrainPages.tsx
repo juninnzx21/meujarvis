@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Brain, CheckCircle2, Database, FileText, MessageSquare, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp, Wrench } from "lucide-react";
 import { api, friendlyError } from "../../services/api";
+import { executeDesktopCommand, hasDesktopCompanion } from "../../services/desktopCommandService";
 
 type BrainStatus = {
   status: string;
@@ -16,7 +17,7 @@ type BrainAsk = {
   agent: string;
   intent: string;
   confidence: number;
-  usedSources: Array<{ type: string; title: string; excerpt: string }>;
+  usedSources: Array<{ type: string; title: string; excerpt: string; url?: string }>;
   usedTools: Array<{ tool: string; status: string; message?: string }>;
   needsConfirmation: boolean;
   suggestedNextActions: string[];
@@ -56,8 +57,14 @@ export function BrainPage() {
     setLoading(true);
     setError("");
     try {
-      const res = await api.post("/brain/ask", { message, mode, source: "chat", allowExternalAI: true, allowTools: true });
-      setResult(res.data);
+      const localAction = await executeDesktopCommand(message);
+      if (localAction) {
+        const response = localAction.error || localAction.message || "Ação local processada.";
+        setResult({ answer: response, agent: "DesktopCompanionAgent", intent: "desktop.action", confidence: 1, usedSources: [], usedTools: [{ tool: "desktopCompanion", status: localAction.error ? "error" : "success" }], needsConfirmation: false, suggestedNextActions: [] });
+      } else {
+        const res = await api.post("/brain/ask", { message, mode, source: "chat", allowExternalAI: true, allowTools: true, desktopCompanion: hasDesktopCompanion() });
+        setResult(res.data);
+      }
     } catch (err) {
       setError(friendlyError(err));
     } finally {
@@ -105,8 +112,8 @@ export function BrainPage() {
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             <div>
-              <h3 className="mb-2 font-bold text-white">Fontes internas</h3>
-              {result.usedSources.length ? result.usedSources.map((source) => <p key={`${source.type}-${source.title}`} className="mb-2 rounded-xl bg-white/5 p-3 text-sm text-slate-300">{source.title}<br /><span className="text-slate-500">{source.excerpt}</span></p>) : <p className="text-sm text-slate-500">Nenhuma fonte especifica.</p>}
+              <h3 className="mb-2 font-bold text-white">Fontes consultadas</h3>
+              {result.usedSources.length ? result.usedSources.map((source) => <p key={`${source.type}-${source.title}`} className="mb-2 rounded-xl bg-white/5 p-3 text-sm text-slate-300">{source.url ? <a href={source.url} target="_blank" rel="noreferrer" className="font-semibold text-cyan-200 underline">{source.title}</a> : source.title}<br /><span className="text-slate-500">{source.excerpt}</span></p>) : <p className="text-sm text-slate-500">Nenhuma fonte especifica.</p>}
             </div>
             <div>
               <h3 className="mb-2 font-bold text-white">Ferramentas</h3>
@@ -191,3 +198,4 @@ export function BrainFeedbackPage() {
     </section>
   );
 }
+

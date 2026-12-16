@@ -1,0 +1,54 @@
+name: Deploy JARVIS to VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: jarvis-production-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout release
+        uses: actions/checkout@v4
+
+      - name: Configure pinned SSH access
+        env:
+          VPS_DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$VPS_DEPLOY_KEY" || { echo 'VPS_DEPLOY_KEY is not configured'; exit 1; }
+          test -n "$VPS_KNOWN_HOSTS" || { echo 'VPS_KNOWN_HOSTS is not configured'; exit 1; }
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          printf '%s\n' "$VPS_DEPLOY_KEY" > "$HOME/.ssh/jarvis_deploy"
+          chmod 600 "$HOME/.ssh/jarvis_deploy"
+
+      - name: Upload deployment script
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          test -n "$VPS_HOST" || { echo 'VPS_HOST is not configured'; exit 1; }
+          test -n "$VPS_USER" || { echo 'VPS_USER is not configured'; exit 1; }
+          scp -i "$HOME/.ssh/jarvis_deploy" -o IdentitiesOnly=yes ops/deploy-vps.sh "$VPS_USER@$VPS_HOST:/home/jarvis-deploy/incoming/deploy-vps.sh"
+
+      - name: Run verified deployment
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i "$HOME/.ssh/jarvis_deploy" -o IdentitiesOnly=yes "$VPS_USER@$VPS_HOST" \
+            "JARVIS_DEPLOY_BRANCH=main sudo -n /usr/local/sbin/jarvis-deploy-install"

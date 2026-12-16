@@ -68,7 +68,7 @@ export const brainAgents: BrainAgentDefinition[] = [
     name: "HomeAssistantAgent",
     description: "Casa inteligente, entidades, luzes, sensores e acoes seguras.",
     domains: ["home assistant", "casa inteligente", "luzes"],
-    allowedTools: ["getHomeStatus", "listEntities", "prepareSafeAction"],
+    allowedTools: ["getHomeStatus", "listEntities", "executeHomeAssistantDevice", "prepareSafeAction"],
     safetyRules: ["Porta, alarme, fechadura e garagem exigem confirmacao explicita."],
     systemPrompt: "Prepare acoes, mas nao execute acoes sensiveis sem confirmacao.",
     examples: ["status da casa", "ligar luz do quarto"]
@@ -135,3 +135,4 @@ export function agentForIntent(intent: BrainIntent): BrainAgentName {
   if (intent === "system.status") return "DevOpsAgent";
   return "GeneralAssistantAgent";
 }
+

@@ -14,6 +14,7 @@ O modulo financeiro nativo transforma o JARVIS em um assistente financeiro pesso
 - Revisao obrigatoria: nenhuma linha de extrato e importada sem aprovacao.
 - Duplicidade: detecta lancamentos por conta, data, valor, descricao e id externo quando disponivel.
 - Relatorios: saldo por conta, entradas/saidas do mes, resultado estimado, categorias e fluxo de caixa.
+- Planejamento financeiro: obrigacoes/dívidas e snapshots importados de conversas ficam separados do livro-caixa confirmado.
 - Logs redigidos: logs gravam metadados resumidos, sem extrato completo.
 
 ## URLs do painel
@@ -48,6 +49,20 @@ O modulo financeiro nativo transforma o JARVIS em um assistente financeiro pesso
 - `GET /api/finance/reports/categories`
 - `GET /api/finance/reports/accounts`
 - `GET /api/finance/reports/cashflow`
+- `GET /api/finance/planning/current`
+- `GET /api/finance/planning/obligations?status=pending`
+- `POST /api/finance/planning/obligations`
+- `PATCH /api/finance/planning/obligations/:id`
+- `GET /api/finance/planning/snapshots`
+- `POST /api/finance/planning/import-chat`
+
+Para importar o snapshot local extraído da conversa sem criar usuário nem transação bancária:
+
+```powershell
+npm run import:finance-chat -- --email admin@seu-dominio --file storage/imports/jarvis-finance-chat-snapshot-2026-12-16.json
+```
+
+O arquivo em `backend/storage/imports/` é local e ignorado pelo Git. A importação é idempotente por `sourceKey`, cria somente `FinancialPlanSnapshot` e `FinancialObligation` com origem `chat`, e deve ser seguida de conferência em `/finance`/`/api/finance/planning/current`.
 
 ## Fluxo guiado no chat
 
@@ -79,6 +94,7 @@ Se a conta nao existir, o JARVIS pergunta se deve criar e solicita saldo inicial
 - PDF e XLSX ainda nao tem parser confiavel nesta fase.
 - Regras automaticas existem no backend, mas a criacao guiada ao corrigir categoria na UI deve ser refinada em fase futura.
 - Sem OCR e sem envio automatico para IA externa.
+- Importacao de conversa usa `sourceKey` idempotente e grava apenas um snapshot estruturado e obrigacoes; nao cria transacoes bancarias confirmadas.
 
 ## Fase 3.0 - uso real pelo Brain
 

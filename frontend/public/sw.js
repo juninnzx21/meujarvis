@@ -1,4 +1,4 @@
-const CACHE_NAME = "jarvis-static-v1";
+const CACHE_NAME = "jarvis-static-v2";
 const STATIC_ASSETS = ["/", "/offline.html", "/manifest.webmanifest", "/icons/icon-192.svg", "/icons/icon-512.svg", "/icons/maskable-icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -7,6 +7,10 @@ self.addEventListener("install", (event) => {
       .then((cache) => cache.addAll(STATIC_ASSETS))
       .then(() => self.skipWaiting())
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {

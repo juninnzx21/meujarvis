@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+# Controlled JARVIS deployment for the Hostinger VPS.
+# The live containers keep their secrets and persistent storage; this script
+# only rebuilds the images from the requested branch and swaps the containers
+# after a local health check passes.
+
+ROOT="${JARVIS_DEPLOY_ROOT:-/srv/juninnzx-recovery/deploy/jarvis-main}"
+BRANCH="${JARVIS_DEPLOY_BRANCH:-main}"
+REPOSITORY="${JARVIS_REPOSITORY:-https://github.com/juninnzx21/meujarvis.git}"
+BACKUP_DIR="/srv/juninnzx-recovery/validation/jarvis-staging/backups"
+BACKEND="juninnzx-jarvis-staging-backend"
+FRONTEND="juninnzx-jarvis-staging-frontend"
+PG="juninnzx-jarvis-staging-pg"
+NETWORK="juninnzx-jarvis-staging-internal"
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+PREVIOUS_SUFFIX="previous-${STAMP}"
+
+log() { printf '[jarvis-deploy] %s\n' "$*"; }
+die() { log "ERROR: $*"; exit 1; }
+
+command -v docker >/dev/null || die "docker not found"
+command -v git >/dev/null || die "git not found"
+mkdir -p "$BACKUP_DIR"
+chmod 700 "$BACKUP_DIR"
+
+if [[ ! -d "$ROOT/.git" ]]; then
+  mkdir -p "$(dirname "$ROOT")"
+  git clone --branch "$BRANCH" --depth 1 "$REPOSITORY" "$ROOT"
+else
+  git -C "$ROOT" fetch --prune origin "$BRANCH"
+  git -C "$ROOT" reset --hard "origin/$BRANCH"
+fi
+COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
+log "source commit $COMMIT"
+
+[[ "$(docker inspect -f '{{.State.Running}}' "$BACKEND" 2>/dev/null || true)" == "true" ]] || die "live backend is not running"
+[[ "$(docker inspect -f '{{.State.Running}}' "$FRONTEND" 2>/dev/null || true)" == "true" ]] || die "live frontend is not running"
+
+DB_BACKUP="$BACKUP_DIR/pre-deploy-${STAMP}.sql.gz"
+log "creating database backup"
+set -o pipefail
+docker exec "$PG" pg_dump -U postgres -d jarvis_staging --no-owner --no-privileges | gzip -c > "$DB_BACKUP"
+gzip -t "$DB_BACKUP"
+chmod 600 "$DB_BACKUP"
+[[ "$(stat -c '%s' "$DB_BACKUP")" -gt 1000 ]] || die "database backup is unexpectedly small"
+log "database backup verified"
+
+log "building backend image"
+docker build -t "juninnzx-jarvis-backend:$COMMIT" "$ROOT/backend" >/dev/null
+log "building frontend image"
+docker build -t "juninnzx-jarvis-frontend:$COMMIT" "$ROOT/frontend" >/dev/null
+
+ENV_FILE="$(mktemp /run/jarvis-deploy-env.XXXXXX)"
+cleanup() { rm -f "$ENV_FILE"; }
+trap cleanup EXIT
+chmod 600 "$ENV_FILE"
+docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$BACKEND" > "$ENV_FILE"
+
+log "applying database migrations"
+docker run --rm --env-file "$ENV_FILE" --network "$NETWORK" "juninnzx-jarvis-backend:$COMMIT" npx prisma migrate deploy >/dev/null
+
+NEXT_BACKEND="${BACKEND}-next"
+NEXT_FRONTEND="${FRONTEND}-next"
+docker rm -f "$NEXT_BACKEND" "$NEXT_FRONTEND" >/dev/null 2>&1 || true
+
+docker create --name "$NEXT_BACKEND" --restart unless-stopped --env-file "$ENV_FILE" \
+  --mount type=bind,src=/srv/juninnzx-recovery/validation/jarvis-source-20261015/n8n,dst=/n8n,readonly \
+  --mount type=bind,src=/srv/juninnzx-recovery/validation/jarvis-staging/storage,dst=/app/storage \
+  --network "$NETWORK" --network-alias "$BACKEND" "juninnzx-jarvis-backend:$COMMIT" >/dev/null
+for net in jarvis-evolution-private jarvis-home-private juninnzx-evolution-validation-internal rc1-evolution-outbound; do
+  docker network connect "$net" "$NEXT_BACKEND"
+done
+docker create --name "$NEXT_FRONTEND" --restart unless-stopped --network "$NETWORK" \
+  --network-alias "$FRONTEND" "juninnzx-jarvis-frontend:$COMMIT" >/dev/null
+docker start "$NEXT_BACKEND" "$NEXT_FRONTEND" >/dev/null
+
+healthy=0
+for _ in $(seq 1 30); do
+  if docker exec "$NEXT_BACKEND" node --input-type=module -e \
+    "const r=await fetch('http://127.0.0.1:3001/api/health/public'); if(!r.ok) process.exit(1); const j=await r.json(); if(j.app!=='ok'||j.database!=='ok') process.exit(2);" \
+    >/dev/null 2>&1; then
+    healthy=1
+    break
+  fi
+  sleep 2
+done
+[[ "$healthy" == 1 ]] || die "new backend failed local health check"
+docker exec "$NEXT_FRONTEND" node -e "fetch('http://127.0.0.1:5173/').then(r=>{if(!r.ok)process.exit(1)})"
+log "new containers passed local health checks"
+
+rollback() {
+  log "rolling back to previous containers"
+  docker stop -t 20 "$BACKEND" "$FRONTEND" >/dev/null 2>&1 || true
+  docker rm -f "$BACKEND" "$FRONTEND" >/dev/null 2>&1 || true
+  docker rename "${BACKEND}-${PREVIOUS_SUFFIX}" "$BACKEND" >/dev/null 2>&1 || true
+  docker rename "${FRONTEND}-${PREVIOUS_SUFFIX}" "$FRONTEND" >/dev/null 2>&1 || true
+  docker network connect --ip 172.28.44.3 --alias "$BACKEND" "$NETWORK" "$BACKEND" >/dev/null 2>&1 || true
+  docker network connect --ip 172.31.42.3 --alias "$BACKEND" jarvis-evolution-private "$BACKEND" >/dev/null 2>&1 || true
+  docker network connect --ip 172.29.82.3 --alias "$BACKEND" jarvis-home-private "$BACKEND" >/dev/null 2>&1 || true
+  docker network connect --ip 172.28.42.6 --alias "$BACKEND" juninnzx-evolution-validation-internal "$BACKEND" >/dev/null 2>&1 || true
+  docker network connect --ip 172.16.13.3 --alias "$BACKEND" rc1-evolution-outbound "$BACKEND" >/dev/null 2>&1 || true
+  docker network connect --ip 172.28.44.4 --alias "$FRONTEND" "$NETWORK" "$FRONTEND" >/dev/null 2>&1 || true
+  docker start "$BACKEND" "$FRONTEND" >/dev/null 2>&1 || true
+}
+
+for c in "$BACKEND" "$FRONTEND"; do docker stop -t 20 "$c" >/dev/null; done
+docker rename "$BACKEND" "${BACKEND}-${PREVIOUS_SUFFIX}"
+docker rename "$FRONTEND" "${FRONTEND}-${PREVIOUS_SUFFIX}"
+
+# Release old static endpoints, then attach the tested containers to the exact
+# addresses used by the reverse proxy and integration bridges.
+for net in jarvis-evolution-private jarvis-home-private juninnzx-evolution-validation-internal "$NETWORK" rc1-evolution-outbound; do
+  docker network disconnect -f "$net" "${BACKEND}-${PREVIOUS_SUFFIX}" >/dev/null 2>&1 || true
+done
+docker network disconnect -f "$NETWORK" "${FRONTEND}-${PREVIOUS_SUFFIX}" >/dev/null 2>&1 || true
+for net in jarvis-evolution-private jarvis-home-private juninnzx-evolution-validation-internal "$NETWORK" rc1-evolution-outbound; do
+  docker network disconnect -f "$net" "$NEXT_BACKEND" >/dev/null 2>&1 || true
+done
+docker network disconnect -f "$NETWORK" "$NEXT_FRONTEND" >/dev/null 2>&1 || true
+docker network connect --ip 172.28.44.3 --alias "$BACKEND" "$NETWORK" "$NEXT_BACKEND"
+docker network connect --ip 172.31.42.3 --alias "$BACKEND" jarvis-evolution-private "$NEXT_BACKEND"
+docker network connect --ip 172.29.82.3 --alias "$BACKEND" jarvis-home-private "$NEXT_BACKEND"
+docker network connect --ip 172.28.42.6 --alias "$BACKEND" juninnzx-evolution-validation-internal "$NEXT_BACKEND"
+docker network connect --ip 172.16.13.3 --alias "$BACKEND" rc1-evolution-outbound "$NEXT_BACKEND"
+docker network connect --ip 172.28.44.4 --alias "$FRONTEND" "$NETWORK" "$NEXT_FRONTEND"
+docker rename "$NEXT_BACKEND" "$BACKEND"
+docker rename "$NEXT_FRONTEND" "$FRONTEND"
+
+if ! docker exec "$BACKEND" node --input-type=module -e \
+  "const r=await fetch('http://127.0.0.1:3001/api/health/public'); if(!r.ok) process.exit(1); const j=await r.json(); if(j.app!=='ok'||j.database!=='ok') process.exit(2);" \
+  >/dev/null 2>&1; then
+  rollback
+  die "post-swap backend health failed"
+fi
+
+log "deployment complete commit=$COMMIT backup=$DB_BACKUP"

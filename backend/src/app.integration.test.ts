@@ -1,5 +1,5 @@
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import axios from "axios";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -23,6 +23,14 @@ vi.mock("axios", () => ({
     isAxiosError: (error: unknown) => Boolean((error as { isAxiosError?: boolean })?.isAxiosError)
   }
 }));
+
+// Each integration test controls its own HTTP fixture queue. Reset any
+// unconsumed fixture so a skipped provider call cannot affect the next test.
+afterEach(() => {
+  vi.mocked(axios.get).mockReset();
+  vi.mocked(axios.post).mockReset();
+  vi.mocked(axios.request).mockReset();
+});
 
 const credentials = { email: "admin@jarvis.local", password: "12345678" };
 let token = "";
@@ -105,9 +113,11 @@ describe("JARVIS Home AI API", () => {
       await prisma.financialCategory.deleteMany({ where: { id: financeCategoryId } });
     }
     await prisma.assistantDraftAction.deleteMany({ where: { userId } });
+    await prisma.homeAssistantDevice.deleteMany({ where: { userId } });
     await prisma.memory.deleteMany({ where: { title: { startsWith: "Teste automatizado" } } });
     await prisma.task.deleteMany({ where: { title: { startsWith: "Teste automatizado" } } });
-    await prisma.setting.deleteMany({ where: { userId, key: { in: ["finance_api_url", "finance_api_token", "n8n_webhook_url", "n8n_api_key"] } } });
+    await prisma.setting.deleteMany({ where: { userId, key: { in: ["finance_api_url", "finance_api_token", "n8n_webhook_url", "n8n_api_key", "openai_api_key", "openai_model", "gemini_api_key", "gemini_model", "ai_primary_provider", "ollama_base_url", "ollama_model"] } } });
+    await prisma.setting.deleteMany({ where: { userId, key: { startsWith: "tts_" } } });
     if (schedulerTaskIds.length > 0) {
       await prisma.task.deleteMany({ where: { id: { in: schedulerTaskIds } } });
     }
@@ -143,6 +153,7 @@ describe("JARVIS Home AI API", () => {
     expect(full.body.observability.uptimeSeconds).toEqual(expect.any(Number));
     expect(full.body.observability.logsCount).toEqual(expect.any(Number));
     expect(Array.isArray(full.body.observability.recentFailures)).toBe(true);
+    expect(full.body.observability.recentFailures.every((item: { level: string }) => ["error", "warning"].includes(item.level))).toBe(true);
   });
 
   it("persists chat conversations and messages", async () => {
@@ -213,6 +224,31 @@ describe("JARVIS Home AI API", () => {
     const draft = await request(app).post("/api/brain/execute-draft").set(auth()).send({ draftAction: { type: "home.action", entity: "lock.front_door" } }).expect(200);
     expect(draft.body.status).toBe("confirmation_required");
 
+    const memoryTitle = "memória de regressão não persistida";
+    const memoryBefore = await prisma.memory.count({ where: { userId, title: memoryTitle } });
+    const memoryDraft = await request(app)
+      .post("/api/brain/ask")
+      .set(auth())
+      .send({ message: `lembre que ${memoryTitle}`, allowExternalAI: false, allowTools: false })
+      .expect(200);
+    expect(memoryDraft.body.needsConfirmation).toBe(true);
+    expect(memoryDraft.body.usedTools).toContainEqual(expect.objectContaining({ tool: "createMemory", status: "confirmation_required" }));
+    expect(await prisma.memory.count({ where: { userId, title: memoryTitle } })).toBe(memoryBefore);
+
+    const taskTitle = "tarefa de regressão não persistida";
+    const taskBefore = await prisma.task.count({ where: { userId, title: taskTitle } });
+    const taskDraft = await request(app)
+      .post("/api/brain/ask")
+      .set(auth())
+      .send({ message: `crie uma tarefa ${taskTitle}`, allowExternalAI: false, allowTools: false })
+      .expect(200);
+    expect(taskDraft.body.needsConfirmation).toBe(true);
+    expect(taskDraft.body.usedTools).toContainEqual(expect.objectContaining({ tool: "createTask", status: "confirmation_required" }));
+    expect(await prisma.task.count({ where: { userId, title: taskTitle } })).toBe(taskBefore);
+
+    await request(app).post("/api/brain/execute-draft").set(auth()).send({ unexpected: true }).expect(400);
+    await request(app).post("/api/brain/execute-draft").set(auth()).send({ draftAction: {} }).expect(400);
+
     const feedback = await request(app).post("/api/brain/feedback").set(auth()).send({ message: "prefiro respostas curtas e praticas", savePreference: true }).expect(201);
     expect(feedback.body.status).toBe("success");
 
@@ -239,9 +275,11 @@ describe("JARVIS Home AI API", () => {
       .send({ content: "lembre que eu gosto de automações com n8n" })
       .expect(200);
     expect(chat.body.intent).toBe("memory.create");
+    expect(chat.body.needsConfirmation).toBe(true);
+    expect(chat.body.usedTools).toContainEqual(expect.objectContaining({ tool: "createMemory", status: "confirmation_required" }));
 
     const list = await request(app).get("/api/memories?q=n8n").set(auth()).expect(200);
-    expect(list.body.memories.length).toBeGreaterThan(0);
+    expect(list.body.memories.some((memory: { title?: string }) => memory.title === "eu gosto de automações com n8n")).toBe(false);
 
     await request(app).delete(`/api/memories/${created.body.memory.id}`).set(auth()).expect(204);
   });
@@ -350,6 +388,32 @@ describe("JARVIS Home AI API", () => {
 
     const cleared = await request(app).delete("/api/finance/config").set(auth()).expect(200);
     expect(cleared.body.status).toBe("not_configured");
+
+    vi.mocked(axios.request)
+      .mockResolvedValueOnce({ status: 200, data: { data: { requires_2fa: true, challenge_token: "temporary-finance-challenge-token" } } })
+      .mockResolvedValueOnce({ status: 200, data: { data: { token: "fake-finance-token-after-2fa", user: { email: "finance@example.com" } } } })
+      .mockResolvedValueOnce({ status: 200, data: { data: [{ id: "acc-primary", name: "PJ DO INTER" }] } });
+    const login = await request(app)
+      .post("/api/finance/auth/login")
+      .set(auth())
+      .send({ apiUrl: "https://controlefinanceiro.test", email: "finance@example.com", password: "fake-password" })
+      .expect(200);
+    expect(login.body.status).toBe("requires_2fa");
+    expect(login.body.challengeToken).toBe("temporary-finance-challenge-token");
+
+    const linked = await request(app)
+      .post("/api/finance/auth/challenge")
+      .set(auth())
+      .send({ apiUrl: "https://controlefinanceiro.test", email: "finance@example.com", challengeToken: login.body.challengeToken, code: "123456" })
+      .expect(200);
+    expect(linked.body.status).toBe("configured");
+    expect(JSON.stringify(linked.body)).not.toContain("fake-finance-token-after-2fa");
+
+    vi.mocked(axios.request).mockResolvedValueOnce({ status: 200, data: { data: { id: "finance-user", email: "finance@example.com" } } });
+    const connected = await request(app).post("/api/finance/test-connection").set(auth()).expect(200);
+    expect(connected.body.status).toBe("success");
+
+    await request(app).delete("/api/finance/auth").set(auth()).expect(200);
   });
 
   it("uses OpenAI fallback safely when the provider returns quota errors", async () => {
@@ -391,21 +455,29 @@ describe("JARVIS Home AI API", () => {
   });
 
   it("classifies Gemini quota, model and key failures while keeping local fallback", async () => {
-    vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 429, data: { error: { status: "RESOURCE_EXHAUSTED" } } } });
-    const quotaReply = await geminiService.complete([{ role: "user", content: "teste quota gemini" }]);
-    expect(quotaReply).toBeNull();
-    expect(geminiService.status().status).toBe("quota_exceeded");
+    const previousKey = env.GEMINI_API_KEY;
+    env.GEMINI_API_KEY = `gemini-test-key-${"c".repeat(12)}`;
+    try {
+      vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 429, data: { error: { status: "RESOURCE_EXHAUSTED" } } } });
+      const quotaReply = await geminiService.complete([{ role: "user", content: "teste quota gemini" }]);
+      expect(quotaReply).toBeNull();
+      expect(geminiService.status().status).toBe("quota_exceeded");
 
-    vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 404, data: { error: { message: "model not found" } } } });
-    await geminiService.complete([{ role: "user", content: "teste modelo gemini" }]);
-    expect(geminiService.status().status).toBe("model_not_found");
+      vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 404, data: { error: { message: "model not found" } } } });
+      await geminiService.complete([{ role: "user", content: "teste modelo gemini" }]);
+      expect(geminiService.status().status).toBe("model_not_found");
 
-    vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 403, data: { error: { status: "API_KEY_INVALID" } } } });
-    await geminiService.complete([{ role: "user", content: "teste chave gemini" }]);
-    expect(geminiService.status().status).toBe("invalid_key");
+      vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 403, data: { error: { status: "API_KEY_INVALID" } } } });
+      await geminiService.complete([{ role: "user", content: "teste chave gemini" }]);
+      expect(geminiService.status().status).toBe("invalid_key");
+    } finally {
+      env.GEMINI_API_KEY = previousKey;
+    }
   });
 
   it("uses Gemini when OpenAI fails and Gemini is configured", async () => {
+    const previousKey = env.GEMINI_API_KEY;
+    env.GEMINI_API_KEY = `gemini-test-key-${"d".repeat(12)}`;
     openAiService.setClientForTests({
       chat: {
         completions: {
@@ -426,10 +498,14 @@ describe("JARVIS Home AI API", () => {
       }
     });
 
-    const reply = await openAiService.complete([{ role: "user", content: "teste fallback gemini" }]);
-    expect(reply).toContain("Gemini fallback");
-    expect(openAiService.status().fallbackProvider).toBe("gemini");
-    openAiService.setClientForTests(null);
+    try {
+      const reply = await openAiService.complete([{ role: "user", content: "teste fallback gemini" }]);
+      expect(reply).toContain("Gemini fallback");
+      expect(openAiService.status().fallbackProvider).toBe("gemini");
+    } finally {
+      openAiService.setClientForTests(null);
+      env.GEMINI_API_KEY = previousKey;
+    }
   });
 
   it("configures and tests n8n webhook with redacted logs through a mocked HTTP call", async () => {
@@ -549,12 +625,23 @@ describe("JARVIS Home AI API", () => {
   it("groups mocked Home Assistant entities and blocks sensitive actions without confirmation", async () => {
     const previous = homeAssistantService.configured;
     homeAssistantService.configured = true;
+    await homeAssistantService.saveConfig(userId, { url: "http://home-assistant.test", token: "test-home-assistant-token" });
     vi.mocked(axios.get).mockResolvedValueOnce({
       status: 200,
       data: [
         { entity_id: "light.sala", state: "on", attributes: { friendly_name: "Luz da sala" } },
         { entity_id: "sensor.temperatura", state: "24", attributes: { friendly_name: "Temperatura" } }
       ]
+    });
+
+    await prisma.homeAssistantDevice.create({
+      data: { userId, entityId: "light.sala", name: "Luz da sala", domain: "light" }
+    });
+    await prisma.homeAssistantDevice.create({
+      data: { userId, entityId: "cover.garagem", name: "Garagem", domain: "cover" }
+    });
+    await prisma.homeAssistantDevice.create({
+      data: { userId, entityId: "sensor.temperatura", name: "Temperatura", domain: "sensor" }
     });
 
     const entities = await request(app).get("/api/home-assistant/entities").set(auth()).expect(200);
@@ -568,9 +655,17 @@ describe("JARVIS Home AI API", () => {
       .expect(200);
     expect(sensitive.body.status).toBe("confirmation_required");
 
+    const denied = await request(app)
+      .post("/api/home-assistant/call-service")
+      .set(auth())
+      .send({ domain: "light", service: "turn_on", data: { entity_id: "light.quarto" } })
+      .expect(200);
+    expect(denied.body.status).toBe("device_not_authorized");
+
     vi.mocked(axios.post).mockResolvedValueOnce({ status: 200, data: [{ ok: true }] });
     const light = await request(app).post("/api/home-assistant/light").set(auth()).send({ entityId: "light.sala", action: "turn_on" }).expect(200);
     expect(light.body.status).toBe("success");
+    await prisma.setting.deleteMany({ where: { userId, key: { startsWith: "home_assistant" } } });
     homeAssistantService.configured = previous;
   });
 
@@ -596,6 +691,65 @@ describe("JARVIS Home AI API", () => {
     expect(list.body.commands.length).toBeGreaterThanOrEqual(10);
     const run = await request(app).post("/api/commands/run").set(auth()).send({ phrase: "gerar relatório de pendências" }).expect(200);
     expect(run.body.intent).toBe("report.tasks");
+  });
+
+  it("sends a confirmed report through WhatsApp using the last inbound number", async () => {
+    await request(app)
+      .put("/api/whatsapp/config")
+      .set(auth())
+      .send({ apiUrl: "https://evolution.test", apiKey: "secret-report-key", instance: "jarvis-test", autoReply: true })
+      .expect(200);
+    await prisma.whatsAppMessage.create({
+      data: { userId, phone: "5511999999999@s.whatsapp.net", content: "ei jarvis", direction: "inbound", status: "received" }
+    });
+    vi.mocked(axios.post).mockResolvedValueOnce({ status: 200, data: { key: { id: "report-test" } } });
+
+    const sent = await request(app)
+      .post("/api/reports/tasks/whatsapp")
+      .set(auth())
+      .send({ confirmed: true })
+      .expect(200);
+    expect(sent.body.status).toBe("success");
+    expect(sent.body.reportKind).toBe("tasks");
+    expect(sent.body.phoneMasked).toBe("***9999");
+    expect(vi.mocked(axios.post)).toHaveBeenCalledWith(
+      expect.stringContaining("/message/sendText/jarvis-test"),
+      expect.objectContaining({ number: "5511999999999" }),
+      expect.anything()
+    );
+
+    await request(app).post("/api/reports/tasks/whatsapp").set(auth()).send({ confirmed: false }).expect(400);
+    await prisma.whatsAppMessage.deleteMany({ where: { userId, phone: "5511999999999@s.whatsapp.net" } });
+    await request(app).delete("/api/whatsapp/config").set(auth()).expect(200);
+  });
+
+  it("answers an explicit report request received through WhatsApp", async () => {
+    await request(app)
+      .put("/api/whatsapp/config")
+      .set(auth())
+      .send({ apiUrl: "https://evolution.test", apiKey: "secret-webhook-report-key", instance: "jarvis-test", autoReply: true })
+      .expect(200);
+    vi.mocked(axios.post).mockResolvedValueOnce({ status: 200, data: { key: { id: "webhook-report-test" } } });
+
+    const webhook = await request(app)
+      .post("/api/whatsapp/webhook")
+      .send({
+        data: {
+          key: { remoteJid: "5511888888888@s.whatsapp.net", fromMe: false },
+          message: { conversation: "ei jarvis resumo do dia" }
+        }
+      })
+      .expect(200);
+    expect(webhook.body.processedText).toBe(true);
+
+    const outbound = await prisma.whatsAppMessage.findFirst({
+      where: { userId, direction: "outbound", phone: "5511888888888", content: { contains: "Resumo das ultimas 24h" } },
+      orderBy: { createdAt: "desc" }
+    });
+    expect(outbound).not.toBeNull();
+    await prisma.whatsAppMessage.deleteMany({ where: { userId, phone: "5511888888888@s.whatsapp.net" } });
+    if (outbound) await prisma.whatsAppMessage.delete({ where: { id: outbound.id } });
+    await request(app).delete("/api/whatsapp/config").set(auth()).expect(200);
   });
 
   it("supports routines CRUD, run history, and seed routines", async () => {
@@ -907,7 +1061,7 @@ describe("JARVIS Home AI API", () => {
       .post("/api/whatsapp/webhook")
       .send({
         data: {
-          key: { remoteJid: "5531993239198@s.whatsapp.net", fromMe: false },
+          key: { remoteJid: "555511888888888@s.whatsapp.net", fromMe: false },
           message: {
             documentMessage: {
               fileName: "Extrato-17-10-2024-a-16-05-2026-CSV.csv",
@@ -928,7 +1082,7 @@ describe("JARVIS Home AI API", () => {
       .post("/api/whatsapp/webhook")
       .send({
         data: {
-          key: { remoteJid: "5531993239198@s.whatsapp.net", fromMe: false },
+          key: { remoteJid: "555511888888888@s.whatsapp.net", fromMe: false },
           message: { conversation: "entrada pix recebido R$ 120,00 cliente Joao" }
         }
       })
@@ -940,7 +1094,7 @@ describe("JARVIS Home AI API", () => {
       .post("/api/whatsapp/webhook")
       .send({
         data: {
-          key: { remoteJid: "5531993239198@s.whatsapp.net", fromMe: false },
+          key: { remoteJid: "555511888888888@s.whatsapp.net", fromMe: false },
           message: {
             documentMessage: {
               fileName: "extrato.csv",
@@ -960,7 +1114,7 @@ describe("JARVIS Home AI API", () => {
       .post("/api/whatsapp/webhook")
       .send({
         data: {
-          key: { remoteJid: "5531993239198@s.whatsapp.net", fromMe: false },
+          key: { remoteJid: "555511888888888@s.whatsapp.net", fromMe: false },
           message: {
             documentMessage: {
               fileName: "Extrato-17-10-2024-a-16-05-2026-OFX.ofx",
@@ -1029,6 +1183,14 @@ describe("JARVIS Home AI API", () => {
     expect(status.body.providers.home_assistant.tokenConfigured).toBe(true);
     expect(JSON.stringify(status.body)).not.toContain("super-secret-ha-token");
 
+    const reservedInstance = await request(app)
+      .put("/api/integrations/config/whatsapp")
+      .set(auth())
+      .send({ apiUrl: "https://evolution.example", instance: "meta-locadora", autoReply: false })
+      .expect(200);
+    expect(reservedInstance.body.status).toBe("forbidden_instance");
+    expect(reservedInstance.body.message).toMatch(/Meta Locadora/i);
+
     const test = await request(app).post("/api/integrations/test/n8n").set(auth()).expect(200);
     expect(["not_configured", "success", "error"]).toContain(test.body.status);
 
@@ -1055,6 +1217,103 @@ describe("JARVIS Home AI API", () => {
     await prisma.setting.deleteMany({ where: { userId, key: { startsWith: "home_assistant" } } });
   });
 
+  it("keeps voice available locally when no remote provider is configured", async () => {
+    await prisma.setting.deleteMany({ where: { userId, key: { startsWith: "tts_" } } });
+    const saved = await request(app)
+      .put("/api/integrations/config/tts")
+      .set(auth())
+      .send({ provider: "auto", autoPreferredProvider: "fish_audio" })
+      .expect(200);
+    expect(saved.body).toMatchObject({ status: "configured", browserFallback: true });
+
+    await request(app)
+      .post("/api/voice/speech")
+      .set(auth())
+      .send({ text: "Teste de voz local" })
+      .expect(204);
+
+    await prisma.setting.deleteMany({ where: { userId, key: { startsWith: "tts_" } } });
+  });
+
+  it("stores AI provider keys encrypted and routes user chat through the selected model", async () => {
+    const openAiKey = `openai-test-key-${"a".repeat(24)}`;
+    const geminiKey = `gemini-test-key-${"b".repeat(24)}`;
+    await request(app).put("/api/integrations/config/openai").set(auth()).send({ apiKey: openAiKey, model: "gpt-4o-mini" }).expect(200)
+      .expect((res) => {
+        expect(res.body.providers.openai).toMatchObject({ configured: true, keyConfigured: true, source: "painel", model: "gpt-4o-mini" });
+        expect(JSON.stringify(res.body)).not.toContain(openAiKey);
+      });
+    await request(app).put("/api/integrations/config/gemini").set(auth()).send({ apiKey: geminiKey, model: "gemini-2.5-flash" }).expect(200)
+      .expect((res) => {
+        expect(res.body.providers.gemini).toMatchObject({ configured: true, keyConfigured: true, source: "painel", model: "gemini-2.5-flash" });
+        expect(JSON.stringify(res.body)).not.toContain(geminiKey);
+      });
+
+    const storedOpenAi = await prisma.setting.findUniqueOrThrow({ where: { userId_key: { userId, key: "openai_api_key" } } });
+    const storedGemini = await prisma.setting.findUniqueOrThrow({ where: { userId_key: { userId, key: "gemini_api_key" } } });
+    expect(String(storedOpenAi.value)).toMatch(/^enc:v1:/);
+    expect(String(storedGemini.value)).toMatch(/^enc:v1:/);
+    expect(String(storedOpenAi.value)).not.toContain(openAiKey);
+    expect(String(storedGemini.value)).not.toContain(geminiKey);
+
+    const completion = vi.fn().mockResolvedValue({ choices: [{ message: { content: "Resposta via modelo da conta." } }] });
+    const openAiModelsList = vi.fn().mockResolvedValue({ data: [{ id: "gpt-4o-mini" }, { id: "text-embedding-3-small" }] });
+    openAiService.setClientForTests({ chat: { completions: { create: completion } }, models: { list: openAiModelsList } } as never);
+    const reply = await openAiService.complete([{ role: "user", content: "teste seguro" }], userId);
+    expect(reply).toContain("modelo da conta");
+    expect(completion).toHaveBeenCalledWith(expect.objectContaining({ model: "gpt-4o-mini" }));
+    const openAiTest = await request(app).post("/api/integrations/test/openai").set(auth()).expect(200);
+    expect(openAiTest.body.status).toBe("success");
+    expect(openAiModelsList).toHaveBeenCalledOnce();
+    const openAiModels = await request(app).get("/api/integrations/models/openai").set(auth()).expect(200);
+    expect(openAiModels.body).toMatchObject({ status: "success", models: ["gpt-4o-mini"] });
+    expect(openAiModelsList).toHaveBeenCalledTimes(2);
+    openAiService.setClientForTests(null);
+
+    vi.mocked(axios.get)
+      .mockResolvedValueOnce({ status: 200, data: { name: "models/gemini-2.5-flash" } } as never)
+      .mockResolvedValueOnce({ status: 200, data: { models: [
+        { name: "models/gemini-2.5-flash", supportedGenerationMethods: ["generateContent"] },
+        { name: "models/text-embedding-004", supportedGenerationMethods: ["embedContent"] }
+      ] } } as never);
+    const geminiTest = await request(app).post("/api/integrations/test/gemini").set(auth()).expect(200);
+    expect(geminiTest.body.status).toBe("success");
+    const geminiModels = await request(app).get("/api/integrations/models/gemini").set(auth()).expect(200);
+    expect(geminiModels.body).toMatchObject({ status: "success", models: ["gemini-2.5-flash"] });
+
+    const selection = await request(app).put("/api/integrations/config/ai_selection").set(auth()).send({ primaryProvider: "gemini" }).expect(200);
+    expect(selection.body.providers.ai_selection.primaryProvider).toBe("gemini");
+    vi.mocked(axios.post).mockResolvedValueOnce({ status: 200, data: { candidates: [{ content: { parts: [{ text: "Resposta via Gemini selecionado." }] } }] } } as never);
+    const selectedReply = await openAiService.complete([{ role: "user", content: "teste provedor escolhido" }], userId);
+    expect(selectedReply).toContain("Gemini selecionado");
+    const restoredSelection = await request(app).put("/api/integrations/config/ai_selection").set(auth()).send({ primaryProvider: "auto" }).expect(200);
+    expect(restoredSelection.body.providers.ai_selection.primaryProvider).toBe("auto");
+
+    await request(app).put("/api/integrations/config/ollama").set(auth()).send({ baseUrl: "https://example.com", model: "llama3.2:3b" }).expect(400);
+    const localOllama = await request(app).put("/api/integrations/config/ollama").set(auth()).send({ baseUrl: "http://100.96.1.2:11434", model: "llama3.2:3b" }).expect(200);
+    expect(localOllama.body.providers.ollama).toMatchObject({ configured: true, model: "llama3.2:3b", baseUrl: "http://100.96.1.2:11434" });
+    vi.mocked(axios.get).mockResolvedValueOnce({ status: 200, data: { models: [{ name: "llama3.2:3b" }, { name: "qwen3:4b" }] } } as never);
+    const localModels = await request(app).get("/api/integrations/models/ollama").set(auth()).expect(200);
+    expect(localModels.body).toMatchObject({ status: "success", models: ["llama3.2:3b", "qwen3:4b"] });
+    vi.mocked(axios.get).mockResolvedValueOnce({ status: 200, data: { models: [{ name: "llama3.2:3b" }] } } as never);
+    const localTest = await request(app).post("/api/integrations/test/ollama").set(auth()).expect(200);
+    expect(localTest.body).toMatchObject({ status: "success", model: "llama3.2:3b" });
+    const selectedLocal = await request(app).put("/api/integrations/config/ai_selection").set(auth()).send({ primaryProvider: "ollama" }).expect(200);
+    expect(selectedLocal.body.providers.ai_selection.primaryProvider).toBe("ollama");
+    vi.mocked(axios.post).mockResolvedValueOnce({ status: 200, data: { message: { content: "Resposta local do Ollama." } } } as never);
+    const localReply = await openAiService.complete([{ role: "user", content: "responda em português" }], userId);
+    expect(localReply).toBe("Resposta local do Ollama.");
+    expect(vi.mocked(axios.post).mock.calls.at(-1)?.[0]).toBe("http://100.96.1.2:11434/api/chat");
+    await request(app).put("/api/integrations/config/ollama").set(auth()).send({ baseUrl: "", model: "llama3.2:3b" }).expect(200);
+    await request(app).put("/api/integrations/config/ai_selection").set(auth()).send({ primaryProvider: "auto" }).expect(200);
+
+    const status = await request(app).get("/api/integrations/status").set(auth()).expect(200);
+    expect(status.body.providers.openai.source).toBe("painel");
+    expect(status.body.providers.gemini.source).toBe("painel");
+    expect(JSON.stringify(status.body)).not.toContain(openAiKey);
+    expect(JSON.stringify(status.body)).not.toContain(geminiKey);
+  });
+
   it("lists local n8n workflows and returns manual webhook guidance safely", async () => {
     const workflows = await request(app).get("/api/n8n/workflows/local").set(auth()).expect(200);
     expect(workflows.body.workflows.some((workflow: { name: string }) => workflow.name === "jarvis-system-alert.json")).toBe(true);
@@ -1067,3 +1326,4 @@ describe("JARVIS Home AI API", () => {
     expect(JSON.stringify(webhook.body)).not.toContain("apikey");
   });
 });
+

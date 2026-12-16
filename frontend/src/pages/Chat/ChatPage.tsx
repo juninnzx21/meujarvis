@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Send, ThumbsDown, ThumbsUp } from "lucide-react";
 import { api } from "../../services/api";
+import { executeDesktopCommand, hasDesktopCompanion } from "../../services/desktopCommandService";
 import type { Message } from "../../types";
 
 type BrainMeta = {
@@ -8,6 +9,7 @@ type BrainMeta = {
   intent?: string;
   confidence?: number;
   needsConfirmation?: boolean;
+  usedSources?: Array<{ type: string; title: string; excerpt?: string; url?: string }>;
 };
 
 export function ChatPage() {
@@ -36,7 +38,16 @@ export function ChatPage() {
     const text = content;
     setContent("");
     try {
-      const res = await api.post("/chat/send", { content: text, conversationId, mode });
+      const localAction = await executeDesktopCommand(text);
+      if (localAction) {
+        const response = localAction.error || localAction.message || "Ação local processada.";
+        setMessages((current) => [...current, {
+          id: crypto.randomUUID(), role: "assistant", content: response, createdAt: new Date().toISOString(),
+          metadata: { agent: "DesktopCompanionAgent", intent: "desktop.action", confidence: 1 }
+        }]);
+        return;
+      }
+      const res = await api.post("/chat/send", { content: text, conversationId, mode, desktopCompanion: hasDesktopCompanion() });
       setConversationId(res.data.conversation.id);
       setMessages((current) => [...current, res.data.assistantMessage]);
     } finally {
@@ -68,6 +79,12 @@ export function ChatPage() {
                   <button type="button" onClick={() => sendFeedback("bad")} className="rounded-full bg-white/5 px-2 py-1 hover:bg-white/10"><ThumbsDown size={12} /></button>
                 </div>
               )}
+              {message.role === "assistant" && message.metadata?.usedSources?.some((source) => source.type === "web" && source.url) && (
+                <div className="mt-3 border-t border-white/10 pt-2 text-xs text-cyan-100">
+                  <p className="mb-1 font-semibold">Fontes consultadas</p>
+                  {message.metadata.usedSources.filter((source) => source.type === "web" && source.url).map((source) => <a key={source.url} href={source.url} target="_blank" rel="noreferrer" className="mr-3 inline-block underline">{source.title}</a>)}
+                </div>
+              )}
             </div>
           ))}
           {loading && <p className="text-sm text-cyan-200">JARVIS está processando...</p>}
@@ -91,3 +108,4 @@ export function ChatPage() {
     </section>
   );
 }
+
