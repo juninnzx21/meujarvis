@@ -426,7 +426,19 @@ export const financeIntegrationService = {
   async handleWhatsAppText(userId: string, text: string) {
     if (isDebtRequest(text)) return (await planningSummary(userId)) ?? debtResponse();
     if (/resumo|extrato|saldo|situação financeira|situacao financeira|atualizar saldo|atualiza saldo|financeiro do mes|financeiro do mês/i.test(text)) {
-      const summary = await this.monthlySummary(userId);
+      let summary: { status: string; data?: unknown };
+      try {
+        summary = await this.monthlySummary(userId);
+      } catch {
+        await writeSystemLog({
+          userId,
+          level: "warning",
+          module: "finance",
+          action: "monthly_summary_failed",
+          message: "Resumo mensal indisponivel; fallback local sera utilizado"
+        });
+        summary = { status: "error" };
+      }
       if (summary.status === "success") {
         const data = (summary.data as any)?.data ?? summary.data;
         return [
