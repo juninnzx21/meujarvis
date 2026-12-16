@@ -638,9 +638,11 @@ describe("JARVIS Home AI API", () => {
     await prisma.homeAssistantDevice.create({
       data: { userId, entityId: "cover.garagem", name: "Garagem", domain: "cover" }
     });
+    await prisma.homeAssistantDevice.create({
+      data: { userId, entityId: "sensor.temperatura", name: "Temperatura", domain: "sensor" }
+    });
 
     const entities = await request(app).get("/api/home-assistant/entities").set(auth()).expect(200);
-    console.log("HOME_ASSISTANT_ENTITIES_FIXTURE", JSON.stringify(entities.body));
     expect(entities.body.grouped.light.length).toBe(1);
     expect(entities.body.grouped.sensor.length).toBe(1);
 
