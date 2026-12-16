@@ -374,7 +374,7 @@ export const evolutionManagerService = {
         webhook: {
           enabled: true,
           url: webhookUrl,
-          webhook_by_events: true,
+          webhook_by_events: false,
           webhook_base64: true,
           events: ["MESSAGES_UPSERT", "MESSAGES_UPDATE", "SEND_MESSAGE", "CONNECTION_UPDATE"]
         }
@@ -382,7 +382,7 @@ export const evolutionManagerService = {
       {
         enabled: true,
         url: webhookUrl,
-        webhook_by_events: true,
+        webhook_by_events: false,
         webhook_base64: true,
         events: ["MESSAGES_UPSERT", "MESSAGES_UPDATE", "SEND_MESSAGE", "CONNECTION_UPDATE"]
       }
