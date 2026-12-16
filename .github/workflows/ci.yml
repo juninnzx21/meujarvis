@@ -24,6 +24,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
+      NODE_ENV: test
       DATABASE_URL: postgresql://jarvis:jarvis_password@localhost:5432/jarvis_db?schema=public
       JWT_SECRET: ci_only_change_me_but_not_production_123
       CORS_ORIGIN: http://localhost:5173
