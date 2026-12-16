@@ -31,7 +31,7 @@ router.post("/speech", validate(z.object({ text: z.string().min(1).max(5000) }))
   }
 }));
 
-router.post("/process", validate(z.object({ text: z.string().trim().min(1).max(8000), conversationId: z.string().optional(), desktopCompanion: z.boolean().optional() })), asyncHandler(async (req, res) => {
+router.post("/process", validate(z.object({ text: z.string().trim().min(1, "Informe uma fala").max(8000), conversationId: z.string().optional(), desktopCompanion: z.boolean().optional() })), asyncHandler(async (req, res) => {
   const { text, conversationId, desktopCompanion } = req.body;
   let conversation = conversationId
     ? await prisma.conversation.findFirst({ where: { id: conversationId, userId: req.user!.id } })

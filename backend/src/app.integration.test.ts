@@ -1,5 +1,5 @@
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import axios from "axios";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -23,6 +23,14 @@ vi.mock("axios", () => ({
     isAxiosError: (error: unknown) => Boolean((error as { isAxiosError?: boolean })?.isAxiosError)
   }
 }));
+
+// Each integration test controls its own HTTP fixture queue. Reset any
+// unconsumed fixture so a skipped provider call cannot affect the next test.
+afterEach(() => {
+  vi.mocked(axios.get).mockReset();
+  vi.mocked(axios.post).mockReset();
+  vi.mocked(axios.request).mockReset();
+});
 
 const credentials = { email: "admin@jarvis.local", password: "12345678" };
 let token = "";
@@ -265,9 +273,11 @@ describe("JARVIS Home AI API", () => {
       .send({ content: "lembre que eu gosto de automações com n8n" })
       .expect(200);
     expect(chat.body.intent).toBe("memory.create");
+    expect(chat.body.needsConfirmation).toBe(true);
+    expect(chat.body.usedTools).toContainEqual(expect.objectContaining({ tool: "createMemory", status: "confirmation_required" }));
 
     const list = await request(app).get("/api/memories?q=n8n").set(auth()).expect(200);
-    expect(list.body.memories.length).toBeGreaterThan(0);
+    expect(list.body.memories.some((memory: { title?: string }) => memory.title === "eu gosto de automações com n8n")).toBe(false);
 
     await request(app).delete(`/api/memories/${created.body.memory.id}`).set(auth()).expect(204);
   });
@@ -443,21 +453,29 @@ describe("JARVIS Home AI API", () => {
   });
 
   it("classifies Gemini quota, model and key failures while keeping local fallback", async () => {
-    vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 429, data: { error: { status: "RESOURCE_EXHAUSTED" } } } });
-    const quotaReply = await geminiService.complete([{ role: "user", content: "teste quota gemini" }]);
-    expect(quotaReply).toBeNull();
-    expect(geminiService.status().status).toBe("quota_exceeded");
+    const previousKey = env.GEMINI_API_KEY;
+    env.GEMINI_API_KEY = `AIza${"c".repeat(36)}`;
+    try {
+      vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 429, data: { error: { status: "RESOURCE_EXHAUSTED" } } } });
+      const quotaReply = await geminiService.complete([{ role: "user", content: "teste quota gemini" }]);
+      expect(quotaReply).toBeNull();
+      expect(geminiService.status().status).toBe("quota_exceeded");
 
-    vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 404, data: { error: { message: "model not found" } } } });
-    await geminiService.complete([{ role: "user", content: "teste modelo gemini" }]);
-    expect(geminiService.status().status).toBe("model_not_found");
+      vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 404, data: { error: { message: "model not found" } } } });
+      await geminiService.complete([{ role: "user", content: "teste modelo gemini" }]);
+      expect(geminiService.status().status).toBe("model_not_found");
 
-    vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 403, data: { error: { status: "API_KEY_INVALID" } } } });
-    await geminiService.complete([{ role: "user", content: "teste chave gemini" }]);
-    expect(geminiService.status().status).toBe("invalid_key");
+      vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 403, data: { error: { status: "API_KEY_INVALID" } } } });
+      await geminiService.complete([{ role: "user", content: "teste chave gemini" }]);
+      expect(geminiService.status().status).toBe("invalid_key");
+    } finally {
+      env.GEMINI_API_KEY = previousKey;
+    }
   });
 
   it("uses Gemini when OpenAI fails and Gemini is configured", async () => {
+    const previousKey = env.GEMINI_API_KEY;
+    env.GEMINI_API_KEY = `AIza${"d".repeat(36)}`;
     openAiService.setClientForTests({
       chat: {
         completions: {
@@ -478,10 +496,14 @@ describe("JARVIS Home AI API", () => {
       }
     });
 
-    const reply = await openAiService.complete([{ role: "user", content: "teste fallback gemini" }]);
-    expect(reply).toContain("Gemini fallback");
-    expect(openAiService.status().fallbackProvider).toBe("gemini");
-    openAiService.setClientForTests(null);
+    try {
+      const reply = await openAiService.complete([{ role: "user", content: "teste fallback gemini" }]);
+      expect(reply).toContain("Gemini fallback");
+      expect(openAiService.status().fallbackProvider).toBe("gemini");
+    } finally {
+      openAiService.setClientForTests(null);
+      env.GEMINI_API_KEY = previousKey;
+    }
   });
 
   it("configures and tests n8n webhook with redacted logs through a mocked HTTP call", async () => {
