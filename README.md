@@ -84,6 +84,10 @@ O frontend nunca recebe a API key real. O WhatsApp continua exigindo `ei jarvis`
 
 Quando o manager da Evolution travar ao deletar uma instancia ou deixar de sincronizar mensagens, a tela `/whatsapp` possui `Reset seguro da Evolution`. A acao exige digitar `RESETAR EVOLUTION`, tenta logout/delete por endpoints conhecidos da Evolution e mostra `manual_action_required` se a versao da API exigir limpeza manual no manager. Nenhuma API key real volta para o frontend.
 
+### Relatorios pelo WhatsApp
+
+Cada cartao de `/reports` possui um envio explicito para o ultimo numero que falou com o JARVIS. O backend tambem reconhece pedidos como `ei jarvis resumo do dia` e `ei jarvis relatorio de pendencias` no webhook oficial e devolve um resumo curto pelo mesmo numero. O envio exige confirmacao no painel, mantem a frase `ei jarvis`, registra apenas o numero mascarado e nunca envia payloads brutos, tarefas completas ou credenciais.
+
 ## Fase Mobile/PWA
 
 O frontend possui PWA instalavel com manifest, service worker seguro, icones, atalhos e tela `/mobile-assistant`.

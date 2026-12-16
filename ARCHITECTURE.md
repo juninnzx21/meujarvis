@@ -76,6 +76,7 @@ A pagina Voz usa Web Speech API quando disponivel, envia transcricao para `POST 
 - n8n teste: `POST /api/n8n/test` envia payload seguro e grava logs redigidos.
 - WhatsApp: `WhatsAppService` usa Evolution API, exige confirmacao para envio, valida telefone e nao faz disparo em massa.
 - WhatsApp webhook: auto reply ignora mensagens do proprio JARVIS e grupos para reduzir risco de loop.
+- Relatorios WhatsApp: `POST /api/reports/:kind/whatsapp` exige `confirmed=true`, usa o ultimo inbound do proprio usuario como destino quando nenhum telefone e informado e envia somente um resumo redigido. Pedidos com `ei jarvis` no webhook seguem o mesmo caminho automaticamente.
 - Evolution manager: `modules/whatsapp/evolutionManagerService.ts` gerencia conexao pelo painel, normaliza QR Code/pairing code, normaliza estado de conexao, tenta endpoints alternativos da Evolution e retorna `manual_action_required` quando a versao nao suportar automacao.
 - WhatsApp QR flow: `/api/whatsapp/evolution/*` expoe rotas admin protegidas para status, instancia, QR, polling de conexao, logout/restart, reset seguro e configuracao de webhook sem retornar API key real.
 - Reset Evolution: o reset de instancia exige confirmacao textual `RESETAR EVOLUTION`, tenta logout/delete por endpoints conhecidos e retorna `manual_action_required` quando a versao da Evolution nao permite automacao.

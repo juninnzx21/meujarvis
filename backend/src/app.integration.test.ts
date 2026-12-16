@@ -693,6 +693,65 @@ describe("JARVIS Home AI API", () => {
     expect(run.body.intent).toBe("report.tasks");
   });
 
+  it("sends a confirmed report through WhatsApp using the last inbound number", async () => {
+    await request(app)
+      .put("/api/whatsapp/config")
+      .set(auth())
+      .send({ apiUrl: "https://evolution.test", apiKey: "secret-report-key", instance: "jarvis-test", autoReply: true })
+      .expect(200);
+    await prisma.whatsAppMessage.create({
+      data: { userId, phone: "5511999999999@s.whatsapp.net", content: "ei jarvis", direction: "inbound", status: "received" }
+    });
+    vi.mocked(axios.post).mockResolvedValueOnce({ status: 200, data: { key: { id: "report-test" } } });
+
+    const sent = await request(app)
+      .post("/api/reports/tasks/whatsapp")
+      .set(auth())
+      .send({ confirmed: true })
+      .expect(200);
+    expect(sent.body.status).toBe("success");
+    expect(sent.body.reportKind).toBe("tasks");
+    expect(sent.body.phoneMasked).toBe("***9999");
+    expect(vi.mocked(axios.post)).toHaveBeenCalledWith(
+      expect.stringContaining("/message/sendText/jarvis-test"),
+      expect.objectContaining({ number: "5511999999999" }),
+      expect.anything()
+    );
+
+    await request(app).post("/api/reports/tasks/whatsapp").set(auth()).send({ confirmed: false }).expect(400);
+    await prisma.whatsAppMessage.deleteMany({ where: { userId, phone: "5511999999999@s.whatsapp.net" } });
+    await request(app).delete("/api/whatsapp/config").set(auth()).expect(200);
+  });
+
+  it("answers an explicit report request received through WhatsApp", async () => {
+    await request(app)
+      .put("/api/whatsapp/config")
+      .set(auth())
+      .send({ apiUrl: "https://evolution.test", apiKey: "secret-webhook-report-key", instance: "jarvis-test", autoReply: true })
+      .expect(200);
+    vi.mocked(axios.post).mockResolvedValueOnce({ status: 200, data: { key: { id: "webhook-report-test" } } });
+
+    const webhook = await request(app)
+      .post("/api/whatsapp/webhook")
+      .send({
+        data: {
+          key: { remoteJid: "5511888888888@s.whatsapp.net", fromMe: false },
+          message: { conversation: "ei jarvis resumo do dia" }
+        }
+      })
+      .expect(200);
+    expect(webhook.body.processedText).toBe(true);
+
+    const outbound = await prisma.whatsAppMessage.findFirst({
+      where: { userId, direction: "outbound", phone: "5511888888888", content: { contains: "Resumo das ultimas 24h" } },
+      orderBy: { createdAt: "desc" }
+    });
+    expect(outbound).not.toBeNull();
+    await prisma.whatsAppMessage.deleteMany({ where: { userId, phone: "5511888888888@s.whatsapp.net" } });
+    if (outbound) await prisma.whatsAppMessage.delete({ where: { id: outbound.id } });
+    await request(app).delete("/api/whatsapp/config").set(auth()).expect(200);
+  });
+
   it("supports routines CRUD, run history, and seed routines", async () => {
     const seed = await request(app).get("/api/routines").set(auth()).expect(200);
     expect(seed.body.routines.length).toBeGreaterThanOrEqual(4);

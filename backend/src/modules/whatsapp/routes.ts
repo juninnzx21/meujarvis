@@ -10,6 +10,7 @@ import { getHealth } from "../../services/healthService.js";
 import { statementImportService } from "../../services/statementImportService.js";
 import { writeSystemLog } from "../../services/systemLogService.js";
 import { whatsappService } from "../../services/whatsappService.js";
+import { buildReport, formatReportForWhatsApp, reportKindFromText } from "../../services/reportService.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { redactSensitive } from "../../utils/redact.js";
 import { evolutionManagerService } from "./evolutionManagerService.js";
@@ -215,6 +216,7 @@ router.post("/webhook", asyncHandler(async (req, res) => {
 
   await prisma.whatsAppMessage.create({
     data: {
+      userId: admin?.id,
       phone: inbound.phone,
       content: content || (inbound.hasAudio ? "[audio recebido sem transcricao]" : inbound.attachment.hasAttachment ? "[arquivo recebido sem wake phrase]" : ""),
       direction: "inbound",
@@ -293,10 +295,23 @@ router.post("/webhook", asyncHandler(async (req, res) => {
   if (admin) {
     const config = await whatsappService.runtimeConfig(admin.id);
     if (config.autoReply && content) {
-      const financeReply = await financeIntegrationService.handleWhatsAppText(admin.id, content);
-      if (financeReply) {
-        await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, financeReply, admin.id);
+      const reportKind = reportKindFromText(content);
+      if (reportKind) {
+        const report = await buildReport(admin.id, reportKind);
+        const reportMessage = formatReportForWhatsApp(reportKind, report);
+        await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, reportMessage, admin.id);
+        await writeSystemLog({
+          userId: admin.id,
+          module: "reports",
+          action: "whatsapp_delivery",
+          message: "Relatorio solicitado pelo WhatsApp enviado",
+          metadata: { reportKind, phoneMasked: maskPhoneForLog(inbound.cleanPhone || inbound.phone) } as never
+        });
       } else {
+        const financeReply = await financeIntegrationService.handleWhatsAppText(admin.id, content);
+        if (financeReply) {
+          await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, financeReply, admin.id);
+        } else {
         const localReply = await getLocalWhatsAppReply(content);
         const whatsappConversation = localReply ? null : await loadWhatsAppConversation(admin.id, inbound.cleanPhone || inbound.phone, content);
         if (whatsappConversation) await prisma.message.create({ data: { conversationId: whatsappConversation.conversation.id, role: "user", content } });
@@ -313,6 +328,7 @@ router.post("/webhook", asyncHandler(async (req, res) => {
           : response.reply;
         if (whatsappConversation) await prisma.message.create({ data: { conversationId: whatsappConversation.conversation.id, role: "assistant", content: messageWithSources, metadata: { source: "whatsapp", usedSources: webSources } } });
         await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, messageWithSources, admin.id);
+      }
       }
     } else if (inbound.hasAudio && !content) {
       await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, "Recebi seu audio, mas nao consegui transcrever agora. Pode me enviar em texto?", admin.id);

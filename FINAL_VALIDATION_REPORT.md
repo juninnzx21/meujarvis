@@ -633,3 +633,10 @@ O frontend também passou a oferecer um diagnóstico agregado sem envio real de 
 - Backend: `prisma generate`, typecheck e typecheck de seeds passaram; os testes de integração não iniciaram por ausência local de `DATABASE_URL` e `JWT_SECRET`.
 - A publicação do instalador/VPS ainda requer gerar o novo artefato desktop e executar o canal de deploy autorizado; a mudança não altera credenciais existentes.
 - Instalador x64 gerado e validado como PE (`MZ`): 111.311.377 bytes, SHA-256 `0561953B5AABBB48CDE1171B125A103D135FA6328F25EB6A6DEDFD506A1BF196`; o `app.asar` contém os três handlers de sessão.
+
+## Relatorios com entrega WhatsApp — 2026-12-16
+
+- Adicionado `POST /api/reports/:kind/whatsapp` com confirmação obrigatória e destino derivado do último inbound do usuário.
+- O webhook oficial reconhece pedidos de resumo/pendências/status/atividade com `ei jarvis` e encaminha um texto resumido para o mesmo número.
+- A interface de Relatorios ganhou o botão WhatsApp por cartão; números são mascarados e o conteúdo enviado não inclui credenciais, payloads ou listas completas de tarefas.
+- Typecheck do backend e frontend aprovados nesta rodada. A suíte de integração ainda depende de `DATABASE_URL` e `JWT_SECRET` no ambiente local.
