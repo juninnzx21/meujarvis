@@ -39,10 +39,20 @@ function integrationName(value: string) {
 
 function statusText(value: unknown) {
   const record = asRecord(value);
-  const raw = String(record.status ?? value ?? "").toLowerCase();
+  const raw = String(record.status ?? record.configured ?? value ?? "").toLowerCase();
   if (value === true || /^(ok|success|configured|operational|connected|running|healthy)$/.test(raw)) return "✅ ativo";
   if (value === false || /^(pending|not_configured|disabled|degraded|error|false|stopped)$/.test(raw)) return "⚠️ pendente";
   return raw ? "ℹ️ " + raw.replaceAll("_", " ") : "⚠️ pendente";
+}
+
+function integrationStatus(value: unknown) {
+  const record = asRecord(value);
+  if ("pendingImports" in record || "pendingReviewRows" in record) {
+    const pending = Number(record.pendingImports ?? 0) + Number(record.pendingReviewRows ?? 0);
+    return pending ? `⚠️ ${pending} pendência(s)` : "✅ em dia";
+  }
+  if ("lastBackupAt" in record) return record.lastBackupAt ? "✅ disponível" : "⚠️ pendente";
+  return statusText(value);
 }
 
 function recommendationLines(data: Record<string, unknown>) {
@@ -111,7 +121,7 @@ function formatPrettyReport(kind: ReportKind, report: unknown) {
   const integrations = asRecord(data.integrations);
   const integrationSummary = Object.entries(integrations)
     .slice(0, 6)
-    .map(([name, value]) => "• " + integrationName(name) + ": " + statusText(value));
+    .map(([name, value]) => "• " + integrationName(name) + ": " + integrationStatus(value));
   return [
     "🤖 JARVIS • Resumo das últimas 24h",
     "",
