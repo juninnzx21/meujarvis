@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../prisma/client.js";
 import { writeSystemLog } from "./systemLogService.js";
 import { decryptSettingValue, encryptSettingValue, maskSecret } from "./encryptionService.js";
+import { financialPlanningService } from "./financialPlanningService.js";
 
 const keys = {
   apiUrl: "finance_api_url",
@@ -81,7 +82,7 @@ function cleanDescription(text: string) {
 }
 
 function looksFinancial(text: string) {
-  return /(pix|comprovante|nota fiscal|nf-e|nfe|boleto|entrada|saida|saída|recebi|paguei|valor|despesa|receita|extrato|resumo financeiro|saldo|saldo do mês|saldo do mes|atualizar saldo|atualiza saldo)/i.test(text);
+  return /(pix|comprovante|nota fiscal|nf-e|nfe|boleto|entrada|saida|saída|recebi|paguei|valor|despesa|receita|extrato|resumo financeiro|situação financeira|situacao financeira|compromisso|d[ií]vida|saldo|saldo do mês|saldo do mes|atualizar saldo|atualiza saldo)/i.test(text);
 }
 
 function isDebtRequest(text: string) {
@@ -89,7 +90,29 @@ function isDebtRequest(text: string) {
 }
 
 function debtResponse() {
-  return "Identifiquei um lancamento de divida. Para nao distorcer seu faturamento, nao lancei esse valor como entrada ou saida. O Controle Financeiro conectado ainda nao oferece um cadastro separado de dividas. Informe credor, valor total, vencimento e quantidade de parcelas; depois da confirmacao, o JARVIS podera registrar no fluxo correto quando essa rota estiver disponivel.";
+  return "Identifiquei uma obrigação financeira. Para não distorcer seu faturamento, não lancei esse valor como entrada ou saída. Informe credor, valor, vencimento e parcelas; o JARVIS pode registrar isso no planejamento separado e manter o livro-caixa intacto.";
+}
+
+function formatMoney(value: unknown) {
+  const amount = Number(value ?? 0);
+  return amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+async function planningSummary(userId: string) {
+  const current = await financialPlanningService.current(userId);
+  if (!current.snapshot && !current.obligations.length) return null;
+  const pendingTotal = current.obligations.reduce((total, item) => total + Number(item.amount), 0);
+  const snapshot = current.snapshot;
+  const lines = [
+    "Situação financeira planejada pelo JARVIS:",
+    snapshot?.bankBalance !== null && snapshot?.bankBalance !== undefined ? `Saldo bancário do snapshot: ${formatMoney(snapshot.bankBalance)}` : "Saldo bancário: não informado",
+    snapshot?.cashBalance !== null && snapshot?.cashBalance !== undefined ? `Dinheiro em espécie: ${formatMoney(snapshot.cashBalance)}` : "Dinheiro em espécie: não informado",
+    snapshot?.grossRevenue !== null && snapshot?.grossRevenue !== undefined ? `Faturamento registrado: ${formatMoney(snapshot.grossRevenue)}` : "Faturamento registrado: não informado",
+    `Compromissos pendentes: ${current.obligations.length} (${formatMoney(pendingTotal)})`
+  ];
+  if (snapshot?.dailyGrossTarget !== null && snapshot?.dailyGrossTarget !== undefined) lines.push(`Meta bruta diária: ${formatMoney(snapshot.dailyGrossTarget)}`);
+  lines.push("Esses valores são um snapshot de planejamento e não substituem a conciliação do extrato.");
+  return lines.join("\n");
 }
 
 function extractItems(payload: unknown): Array<Record<string, unknown>> {
@@ -393,12 +416,14 @@ export const financeIntegrationService = {
     return result;
   },
   async handleWhatsAppText(userId: string, text: string) {
-    if (isDebtRequest(text)) return debtResponse();
-    if (/resumo|extrato|saldo|atualizar saldo|atualiza saldo|financeiro do mes|financeiro do mês/i.test(text)) {
+    if (isDebtRequest(text)) return (await planningSummary(userId)) ?? debtResponse();
+    if (/resumo|extrato|saldo|situação financeira|situacao financeira|atualizar saldo|atualiza saldo|financeiro do mes|financeiro do mês/i.test(text)) {
       const summary = await this.monthlySummary(userId);
-      if (summary.status !== "success") return "Controle financeiro ainda nao esta configurado ou nao respondeu.";
-      const data = (summary.data as any)?.data ?? summary.data;
-      return `Resumo financeiro do mes: entradas R$ ${data.income ?? 0}, saidas R$ ${data.expense ?? 0}, despesas pagas R$ ${data.paid_expense ?? 0}, pendentes R$ ${data.pending_expense ?? 0}.`;
+      if (summary.status === "success") {
+        const data = (summary.data as any)?.data ?? summary.data;
+        return `Resumo financeiro do mes: entradas R$ ${data.income ?? 0}, saidas R$ ${data.expense ?? 0}, despesas pagas R$ ${data.paid_expense ?? 0}, pendentes R$ ${data.pending_expense ?? 0}.`;
+      }
+      return (await planningSummary(userId)) ?? "Controle financeiro ainda nao esta configurado ou nao respondeu.";
     }
     if (!looksFinancial(text)) return null;
     const parsed = this.parseFinancialText(text);

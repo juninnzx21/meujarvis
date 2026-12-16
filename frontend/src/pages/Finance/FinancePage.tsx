@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDownRight, ArrowUpRight, FileText, Landmark, ListChecks, PieChart, Plus, ShieldCheck, WalletCards } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, CalendarClock, FileText, Landmark, ListChecks, PieChart, Plus, ShieldCheck, WalletCards } from "lucide-react";
 import { api, friendlyError } from "../../services/api";
 
 type Summary = {
@@ -13,6 +13,10 @@ type Summary = {
   accounts: Array<{ id: string; accountName: string; bankName: string; currentBalance: string }>;
   recent: Array<{ id: string; description: string; amount: string; direction: "in" | "out"; bankAccount?: { accountName: string } }>;
 };
+type Planning = {
+  snapshot: { referenceDate: string; bankBalance?: string | null; grossRevenue?: string | null; estimatedProfit?: string | null; dailyGrossTarget?: string | null } | null;
+  obligations: Array<{ id: string; creditor: string; description: string; amount: string; dueDate?: string | null; status: string }>;
+};
 
 function money(value: string | number) {
   return Number(value || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -20,11 +24,12 @@ function money(value: string | number) {
 
 export function FinancePage() {
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [planning, setPlanning] = useState<Planning | null>(null);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
-    api.get("/finance/reports/summary")
-      .then((res) => setSummary(res.data))
+    Promise.all([api.get("/finance/reports/summary"), api.get("/finance/planning/current")])
+      .then(([summaryResponse, planningResponse]) => { setSummary(summaryResponse.data); setPlanning(planningResponse.data); })
       .catch((error) => setMessage(friendlyError(error)));
   }, []);
 
@@ -90,6 +95,27 @@ export function FinancePage() {
             Extratos passam por prévia e revisão. Dados bancários completos não são enviados para IA externa por padrão.
           </div>
         </aside>
+      </div>
+
+      <div className="glass rounded-2xl p-5">
+        <div className="mb-4 flex items-center gap-2">
+          <CalendarClock className="text-cyanx" />
+          <div>
+            <h3 className="text-xl font-black text-white">Planejamento e compromissos</h3>
+            <p className="text-sm text-slate-400">Estimativas da conversa ficam separadas do livro-caixa confirmado.</p>
+          </div>
+        </div>
+        {planning?.snapshot && <div className="mb-4 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-xl bg-white/5 p-3"><p className="text-xs text-slate-400">Snapshot</p><strong className="text-white">{new Date(planning.snapshot.referenceDate).toLocaleDateString("pt-BR")}</strong></div>
+          <div className="rounded-xl bg-white/5 p-3"><p className="text-xs text-slate-400">Faturamento registrado</p><strong className="text-emerald-300">{money(planning.snapshot.grossRevenue ?? 0)}</strong></div>
+          <div className="rounded-xl bg-white/5 p-3"><p className="text-xs text-slate-400">Meta bruta diária</p><strong className="text-cyanx">{money(planning.snapshot.dailyGrossTarget ?? 0)}</strong></div>
+        </div>}
+        {planning?.obligations?.length ? <div className="grid gap-2 md:grid-cols-2">
+          {planning.obligations.slice(0, 8).map((item) => <div key={item.id} className="flex items-center justify-between rounded-xl bg-white/5 p-3">
+            <div><p className="font-semibold text-white">{item.creditor}</p><p className="text-xs text-slate-400">{item.description}{item.dueDate ? ` · ${new Date(item.dueDate).toLocaleDateString("pt-BR")}` : ""}</p></div>
+            <strong className="text-amber-200">{money(item.amount)}</strong>
+          </div>)}
+        </div> : <p className="rounded-xl bg-white/5 p-4 text-slate-400">Nenhum compromisso de planejamento importado.</p>}
       </div>
     </section>
   );

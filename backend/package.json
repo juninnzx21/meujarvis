@@ -11,6 +11,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "tsx prisma/seed.ts",
     "seed:personal": "tsx prisma/seed-personal-profile.ts",
+    "import:finance-chat": "tsx scripts/import-finance-chat-snapshot.ts",
     "sync:settings": "tsx scripts/sync-user-settings.ts",
     "create:admin": "tsx scripts/create-admin.ts",
     "test": "vitest run",

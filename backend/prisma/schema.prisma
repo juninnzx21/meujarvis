@@ -123,6 +123,18 @@ enum FinancialTransactionStatus {
   duplicate
 }
 
+enum FinancialObligationStatus {
+  pending
+  paid
+  canceled
+}
+
+enum FinancialPlanSnapshotSource {
+  chat
+  manual
+  import
+}
+
 enum StatementFileType {
   csv
   ofx
@@ -215,6 +227,8 @@ model User {
   settings              Setting[]
   whatsappMessages      WhatsAppMessage[]
   homeAssistantDevices  HomeAssistantDevice[]
+  financialObligations  FinancialObligation[]
+  financialSnapshots    FinancialPlanSnapshot[]
 }
 
 model Conversation {
@@ -528,6 +542,55 @@ model FinancialRule {
   category   FinancialCategory   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
 
   @@index([userId, active])
+}
+
+model FinancialObligation {
+  id                  String                    @id @default(cuid())
+  userId              String
+  sourceKey           String
+  creditor            String
+  description         String
+  amount              Decimal                   @db.Decimal(14, 2)
+  dueDate             DateTime?
+  status              FinancialObligationStatus @default(pending)
+  installmentNumber   Int?
+  installmentTotal    Int?
+  paidAt              DateTime?
+  source              FinancialPlanSnapshotSource @default(manual)
+  notes               String?
+  metadata            Json?
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+  user                User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceKey])
+  @@index([userId, status, dueDate])
+}
+
+model FinancialPlanSnapshot {
+  id                String                    @id @default(cuid())
+  userId            String
+  sourceKey         String
+  referenceDate     DateTime
+  bankBalance       Decimal?                  @db.Decimal(14, 2)
+  cashBalance       Decimal?                  @db.Decimal(14, 2)
+  cdbBalance        Decimal?                  @db.Decimal(14, 2)
+  bankIncome        Decimal?                  @db.Decimal(14, 2)
+  bankExpenses      Decimal?                  @db.Decimal(14, 2)
+  grossRevenue      Decimal?                  @db.Decimal(14, 2)
+  estimatedProfit   Decimal?                  @db.Decimal(14, 2)
+  weeklyNeed        Decimal?                  @db.Decimal(14, 2)
+  dailyGrossTarget  Decimal?                  @db.Decimal(14, 2)
+  dailyNetTarget    Decimal?                  @db.Decimal(14, 2)
+  source            FinancialPlanSnapshotSource @default(manual)
+  notes             String?
+  metadata          Json?
+  createdAt         DateTime                  @default(now())
+  updatedAt         DateTime                  @updatedAt
+  user              User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sourceKey])
+  @@index([userId, referenceDate])
 }
 
 model AssistantDraftAction {

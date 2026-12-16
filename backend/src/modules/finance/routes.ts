@@ -6,6 +6,7 @@ import { prisma } from "../../prisma/client.js";
 import { financialAssistantService } from "../../services/financialAssistantService.js";
 import { financeLedgerService } from "../../services/financeLedgerService.js";
 import { financeIntegrationService } from "../../services/financeIntegrationService.js";
+import { financialPlanningService } from "../../services/financialPlanningService.js";
 import { statementImportService } from "../../services/statementImportService.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 
@@ -98,6 +99,40 @@ const rowUpdateSchema = z.object({
   bankAccountId: z.string().optional()
 });
 
+const planningSnapshotSchema = z.object({
+  sourceKey: z.string().min(1).max(160),
+  referenceDate: z.string().min(8).max(40),
+  bankBalance: z.coerce.number().optional().nullable(),
+  cashBalance: z.coerce.number().optional().nullable(),
+  cdbBalance: z.coerce.number().optional().nullable(),
+  bankIncome: z.coerce.number().optional().nullable(),
+  bankExpenses: z.coerce.number().optional().nullable(),
+  grossRevenue: z.coerce.number().optional().nullable(),
+  estimatedProfit: z.coerce.number().optional().nullable(),
+  weeklyNeed: z.coerce.number().optional().nullable(),
+  dailyGrossTarget: z.coerce.number().optional().nullable(),
+  dailyNetTarget: z.coerce.number().optional().nullable(),
+  notes: z.string().max(5000).optional().nullable()
+});
+
+const obligationSchema = z.object({
+  sourceKey: z.string().min(1).max(160),
+  creditor: z.string().min(1).max(120),
+  description: z.string().min(2).max(255),
+  amount: z.coerce.number().positive(),
+  dueDate: z.string().max(40).optional().nullable(),
+  status: z.enum(["pending", "paid", "canceled"]).optional(),
+  installmentNumber: z.coerce.number().int().positive().optional().nullable(),
+  installmentTotal: z.coerce.number().int().positive().optional().nullable(),
+  paidAt: z.string().max(40).optional().nullable(),
+  notes: z.string().max(1000).optional().nullable()
+});
+
+const planningImportSchema = z.object({
+  snapshot: planningSnapshotSchema,
+  obligations: z.array(obligationSchema).max(200)
+});
+
 router.get("/status", asyncHandler(async (req, res) => res.json(await financeIntegrationService.status(req.user!.id))));
 router.get("/config", asyncHandler(async (req, res) => res.json(await financeIntegrationService.status(req.user!.id))));
 router.put("/config", validate(configSchema), asyncHandler(async (req, res) => {
@@ -154,6 +189,28 @@ router.get("/ledger/transactions", asyncHandler(async (req, res) => {
 }));
 router.get("/transactions/duplicates", asyncHandler(async (req, res) => {
   res.json({ transactions: await financeLedgerService.listTransactions(req.user!.id, { status: "duplicate" }) });
+}));
+
+router.get("/planning/current", asyncHandler(async (req, res) => {
+  res.json(await financialPlanningService.current(req.user!.id));
+}));
+router.get("/planning/obligations", asyncHandler(async (req, res) => {
+  const status = typeof req.query.status === "string" && ["pending", "paid", "canceled"].includes(req.query.status)
+    ? req.query.status as "pending" | "paid" | "canceled"
+    : undefined;
+  res.json({ obligations: await financialPlanningService.listObligations(req.user!.id, status) });
+}));
+router.post("/planning/obligations", validate(obligationSchema), asyncHandler(async (req, res) => {
+  res.status(201).json({ obligation: await financialPlanningService.createObligation(req.user!.id, req.body) });
+}));
+router.patch("/planning/obligations/:id", validate(obligationSchema.partial().omit({ sourceKey: true })), asyncHandler(async (req, res) => {
+  res.json({ obligation: await financialPlanningService.updateObligation(req.user!.id, pathParam(req.params.id), req.body) });
+}));
+router.get("/planning/snapshots", asyncHandler(async (req, res) => {
+  res.json({ snapshots: await financialPlanningService.listSnapshots(req.user!.id) });
+}));
+router.post("/planning/import-chat", validate(planningImportSchema), asyncHandler(async (req, res) => {
+  res.status(201).json(await financialPlanningService.importChatSnapshot(req.user!.id, req.body));
 }));
 
 router.post("/assistant", validate(z.object({ content: z.string().min(2).max(1000) })), asyncHandler(async (req, res) => {

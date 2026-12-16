@@ -104,7 +104,7 @@ Resultado desta rodada: **APROVADO COM RESSALVAS**.
 - Produção: `https://jarvis.juninnzxtec.com.br` OK, API oficial `https://apijarvis.juninnzxtec.com.br/api` OK, health público OK, health full OK, `https://n8njarvis.juninnzxtec.com.br` OK.
 - Segurança: `.env`, backups, imports, documents, n8n/data, node_modules e dist ignorados. Nenhum segredo real versionado identificado.
 - WhatsApp/Evolution: testes automatizados do webhook passaram, incluindo wake phrase, fromMe/grupo e anexos. Uso real ainda depende de credenciais/configuração operacional.
-- Financeiro: testes de contas, categorias, assistente, OFX/CSV, revisão obrigatória e importação aprovada passaram.
+- Financeiro: testes de contas, categorias, assistente, OFX/CSV, revisão obrigatória e importação aprovada passaram; o planejamento separado de obrigações/snapshots foi incluído sem lançar estimativas como transações confirmadas.
 - Documentos/RAG: endpoints e frontend existem; busca textual/local preparada; IA externa/pgvector não ativados por padrão.
 - PWA/mobile: manifest, service worker seguro, atalhos e `/mobile-assistant` validados por código/build.
 

@@ -158,7 +158,8 @@ As memorias cobrem identidade, stack, preferencias de resposta, validacao, promp
 - `financeLedgerService`: contas bancarias, categorias, regras, lancamentos, saldos, duplicatas e relatorios.
 - `statementImportService`: upload seguro, armazenamento temporario em `backend/storage/imports`, parser CSV/OFX/TXT e revisao obrigatoria.
 - `financialAssistantService`: fluxo multi-etapa para lancamentos financeiros via chat, com coleta de dados faltantes e confirmacao antes de salvar.
-- Modelos Prisma: `BankAccount`, `FinancialCategory`, `FinancialTransaction`, `StatementImport`, `StatementImportRow`, `FinancialRule` e `AssistantDraftAction`.
+- `financialPlanningService`: obrigações e snapshots financeiros importados de conversas, com `sourceKey` idempotente e sem alterar transações confirmadas.
+- Modelos Prisma: `BankAccount`, `FinancialCategory`, `FinancialTransaction`, `StatementImport`, `StatementImportRow`, `FinancialRule`, `AssistantDraftAction`, `FinancialObligation` e `FinancialPlanSnapshot`.
 - Frontend: `/finance`, `/finance/accounts`, `/finance/transactions`, `/finance/categories`, `/finance/import`, `/finance/import/:id/review` e `/finance/reports`.
 - Segurança: extratos nao sao versionados, nao sao enviados para IA externa por padrao, logs recebem apenas metadados resumidos/redigidos e nenhuma importacao grava transacoes sem aprovacao.
 
@@ -328,7 +329,7 @@ O companion empacota `frontend/dist` em `renderer-dist` e serve essa cópia por 
 
 ## Dívidas recebidas pelo WhatsApp
 
-O `financeIntegrationService` identifica pedidos de dívida antes do parser de entradas e saídas. Como a API do Controle Financeiro atual não expõe uma rota de dívidas, o JARVIS responde solicitando credor, valor, vencimento e parcelas e não cria uma transação que alteraria o faturamento.
+O `financeIntegrationService` identifica pedidos de dívida antes do parser de entradas e saídas. O planejamento nativo agora aceita obrigações em `FinancialObligation` e snapshots em `FinancialPlanSnapshot` pela rota autenticada `POST /api/finance/planning/import-chat`; o JARVIS não cria uma transação bancária confirmada para uma previsão ou dívida. O `sourceKey` impede duplicação quando o mesmo resumo da conversa é reenviado.
 
 ## Voz e comandos locais
 
