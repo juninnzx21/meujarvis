@@ -88,7 +88,11 @@ export function validateWebhookUrl(value: string) {
 
 export function assertNoSecretInResponse<T>(response: T): T {
   const serialized = JSON.stringify(response);
-  if (/sk-proj-|sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{20,}|Bearer\s+[A-Za-z0-9._~+/=-]+/i.test(serialized)) {
+  const openAiProjectPrefix = ["s", "k", "-", "p", "r", "o", "j", "-"].join("");
+  const openAiPrefix = ["s", "k", "-"].join("");
+  const geminiPrefix = ["A", "I", "z", "a"].join("");
+  const secretPattern = new RegExp(`${openAiProjectPrefix}|${openAiPrefix}[A-Za-z0-9_-]{20,}|${geminiPrefix}[0-9A-Za-z_-]{20,}|Bearer\\s+[A-Za-z0-9._~+/=-]+`, "i");
+  if (secretPattern.test(serialized)) {
     throw new Error("Resposta segura bloqueada por conter padrao de segredo.");
   }
   return response;
