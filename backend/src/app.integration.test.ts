@@ -743,7 +743,7 @@ describe("JARVIS Home AI API", () => {
     expect(webhook.body.processedText).toBe(true);
 
     const outbound = await prisma.whatsAppMessage.findFirst({
-      where: { userId, direction: "outbound", phone: "5511888888888", content: { contains: "Resumo das ultimas 24h" } },
+      where: { userId, direction: "outbound", phone: "5511888888888", content: { contains: "Resumo das últimas 24h" } },
       orderBy: { createdAt: "desc" }
     });
     expect(outbound).not.toBeNull();
