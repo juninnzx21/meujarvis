@@ -290,7 +290,7 @@ export const whatsappService = {
         webhook: {
           enabled: true,
           url: webhookUrl,
-          webhook_by_events: false,
+          webhookByEvents: false,
           events: ["MESSAGES_UPSERT", "SEND_MESSAGE"]
         }
       }, {
