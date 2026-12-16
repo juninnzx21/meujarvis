@@ -90,7 +90,14 @@ function isDebtRequest(text: string) {
 }
 
 function debtResponse() {
-  return "Identifiquei uma obrigação financeira. Para não distorcer seu faturamento, não lancei esse valor como entrada ou saída. Informe credor, valor, vencimento e parcelas; o JARVIS pode registrar isso no planejamento separado e manter o livro-caixa intacto.";
+  return [
+    "💳 JARVIS • Planejamento de dívidas",
+    "",
+    "Identifiquei uma obrigação financeira e mantive o livro-caixa intacto.",
+    "Não lancei esse valor como entrada ou saída para não distorcer seu faturamento.",
+    "",
+    "📌 Para registrar, envie: credor • valor • vencimento • parcelas."
+  ].join("\n");
 }
 
 function formatMoney(value: unknown) {
@@ -104,14 +111,15 @@ async function planningSummary(userId: string) {
   const pendingTotal = current.obligations.reduce((total, item) => total + Number(item.amount), 0);
   const snapshot = current.snapshot;
   const lines = [
-    "Situação financeira planejada pelo JARVIS:",
-    snapshot?.bankBalance !== null && snapshot?.bankBalance !== undefined ? `Saldo bancário do snapshot: ${formatMoney(snapshot.bankBalance)}` : "Saldo bancário: não informado",
-    snapshot?.cashBalance !== null && snapshot?.cashBalance !== undefined ? `Dinheiro em espécie: ${formatMoney(snapshot.cashBalance)}` : "Dinheiro em espécie: não informado",
-    snapshot?.grossRevenue !== null && snapshot?.grossRevenue !== undefined ? `Faturamento registrado: ${formatMoney(snapshot.grossRevenue)}` : "Faturamento registrado: não informado",
-    `Compromissos pendentes: ${current.obligations.length} (${formatMoney(pendingTotal)})`
+    "🤖 JARVIS • Situação financeira planejada",
+    "",
+    snapshot?.bankBalance !== null && snapshot?.bankBalance !== undefined ? `🏦 Saldo bancário: ${formatMoney(snapshot.bankBalance)}` : "🏦 Saldo bancário: não informado",
+    snapshot?.cashBalance !== null && snapshot?.cashBalance !== undefined ? `💵 Dinheiro em espécie: ${formatMoney(snapshot.cashBalance)}` : "💵 Dinheiro em espécie: não informado",
+    snapshot?.grossRevenue !== null && snapshot?.grossRevenue !== undefined ? `📈 Faturamento registrado: ${formatMoney(snapshot.grossRevenue)}` : "📈 Faturamento registrado: não informado",
+    `⏳ Compromissos pendentes: ${current.obligations.length} (${formatMoney(pendingTotal)})`
   ];
-  if (snapshot?.dailyGrossTarget !== null && snapshot?.dailyGrossTarget !== undefined) lines.push(`Meta bruta diária: ${formatMoney(snapshot.dailyGrossTarget)}`);
-  lines.push("Esses valores são um snapshot de planejamento e não substituem a conciliação do extrato.");
+  if (snapshot?.dailyGrossTarget !== null && snapshot?.dailyGrossTarget !== undefined) lines.push(`🎯 Meta bruta diária: ${formatMoney(snapshot.dailyGrossTarget)}`);
+  lines.push("", "ℹ️ Estes valores são um snapshot de planejamento e não substituem a conciliação do extrato.");
   return lines.join("\n");
 }
 
@@ -421,18 +429,30 @@ export const financeIntegrationService = {
       const summary = await this.monthlySummary(userId);
       if (summary.status === "success") {
         const data = (summary.data as any)?.data ?? summary.data;
-        return `Resumo financeiro do mes: entradas R$ ${data.income ?? 0}, saidas R$ ${data.expense ?? 0}, despesas pagas R$ ${data.paid_expense ?? 0}, pendentes R$ ${data.pending_expense ?? 0}.`;
+        return [
+          "📊 JARVIS • Resumo financeiro do mês",
+          "",
+          `✅ Entradas: ${formatMoney(data.income)}`,
+          `🔻 Saídas: ${formatMoney(data.expense)}`,
+          `💳 Despesas pagas: ${formatMoney(data.paid_expense)}`,
+          `⏳ Pendentes: ${formatMoney(data.pending_expense)}`
+        ].join("\n");
       }
-      return (await planningSummary(userId)) ?? "Controle financeiro ainda nao esta configurado ou nao respondeu.";
+      return (await planningSummary(userId)) ?? "⚠️ O Controle Financeiro ainda não está configurado ou não respondeu.";
     }
     if (!looksFinancial(text)) return null;
     const parsed = this.parseFinancialText(text);
-    if (!parsed) return "Entendi que isso parece financeiro, mas preciso que voce informe se e entrada ou saida e o valor. Exemplo: \"entrada pix recebido R$ 120,00 cliente Joao\".";
+    if (!parsed) return "🧾 Entendi que isso é financeiro, mas preciso do tipo e do valor. Exemplo: \"entrada pix recebido R$ 120,00 cliente João\".";
     const result = await this.createTransaction(userId, parsed);
-    if (result.status !== "success") return "Entendi o lancamento financeiro, mas o controle financeiro nao esta configurado ou recusou a operacao.";
+    if (result.status !== "success") return "⚠️ Entendi o lançamento, mas o Controle Financeiro não está configurado ou recusou a operação.";
     const config = await this.runtimeConfig(userId);
     const accountLabel = (result.data as any)?.data?.financial_account_id ? config.defaultAccountName : `${config.defaultAccountName} nao encontrada; lancado sem conta vinculada`;
-    return `${parsed.type === "income" ? "Entrada" : "Saida"} registrada no controle financeiro: ${parsed.description}, R$ ${parsed.amount.toFixed(2)}. Conta: ${accountLabel}.`;
+    return [
+      `✅ ${parsed.type === "income" ? "Entrada" : "Saída"} registrada`,
+      `Descrição: ${parsed.description}`,
+      `Valor: ${formatMoney(parsed.amount)}`,
+      `Conta: ${accountLabel}.`
+    ].join("\n");
   }
 };
 
