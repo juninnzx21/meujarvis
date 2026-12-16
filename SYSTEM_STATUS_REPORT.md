@@ -574,6 +574,7 @@ O instalador x64 foi reconstruído e instalado em `E:\jarvis-home-assistant\JARV
 - A tela de Relatorios agora oferece envio explicito para o ultimo numero inbound do usuario.
 - O webhook reconhece `ei jarvis resumo do dia`, pendencias, status e atividade, gera uma mensagem curta e envia pela mesma instancia permitida.
 - O endpoint exige confirmacao, grava o inbound com o usuario administrador e registra somente telefone mascarado/status; nenhuma credencial ou payload bruto e encaminhado.
+- As mensagens foram revisadas para usar linguagem natural, indicadores visuais, blocos de resumo e próximos passos por tipo de relatório.
 
 ### Correção de captura e resposta — 2026-12-14
 
