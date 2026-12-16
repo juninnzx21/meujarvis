@@ -39,15 +39,21 @@ const providerInputSchema = z.object({
 }).strict();
 
 const providerSettings = {
-  openai: { apiKey: "openai_api_key", model: "openai_model", envKey: env.OPENAI_API_KEY, envModel: env.OPENAI_MODEL },
-  gemini: { apiKey: "gemini_api_key", model: "gemini_model", envKey: env.GEMINI_API_KEY, envModel: env.GEMINI_MODEL },
-  ollama: { apiKey: "ollama_api_key", model: "ollama_model", envKey: "", envModel: "llama3.2:3b" }
+  openai: { apiKey: "openai_api_key", model: "openai_model", envModel: env.OPENAI_MODEL },
+  gemini: { apiKey: "gemini_api_key", model: "gemini_model", envModel: env.GEMINI_MODEL },
+  ollama: { apiKey: "ollama_api_key", model: "ollama_model", envModel: "llama3.2:3b" }
 } as const;
 
 const ollamaUrlSettingKey = "ollama_base_url";
 
 function stringValue(value: unknown) {
   return typeof value === "string" ? value.trim() : "";
+}
+
+function environmentKey(provider: AiProvider) {
+  if (provider === "openai") return env.OPENAI_API_KEY;
+  if (provider === "gemini") return env.GEMINI_API_KEY;
+  return "";
 }
 
 function invalidOllamaConfig(message: string): never {
@@ -69,12 +75,13 @@ export async function getAiProviderConfig(provider: AiProvider, userId?: string)
     storedModel = stringValue(settings[keys.model]);
   }
 
-  const apiKey = storedKey || keys.envKey;
+  const envKey = environmentKey(provider);
+  const apiKey = storedKey || envKey;
   return {
     apiKey,
     model: storedModel || keys.envModel,
     configured: Boolean(apiKey),
-    source: storedKey ? "painel" as const : keys.envKey ? "ambiente" as const : "ausente" as const
+    source: storedKey ? "painel" as const : envKey ? "ambiente" as const : "ausente" as const
   };
 }
 
