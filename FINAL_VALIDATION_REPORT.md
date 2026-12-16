@@ -636,6 +636,8 @@ O frontend também passou a oferecer um diagnóstico agregado sem envio real de 
 
 ## Relatorios com entrega WhatsApp — 2026-12-16
 
+- Formatação revisada: pendências, sistema, atividade e resumo diário agora têm títulos, indicadores, alertas e próximos passos legíveis no celular.
+
 - Adicionado `POST /api/reports/:kind/whatsapp` com confirmação obrigatória e destino derivado do último inbound do usuário.
 - O webhook oficial reconhece pedidos de resumo/pendências/status/atividade com `ei jarvis` e encaminha um texto resumido para o mesmo número.
 - A interface de Relatorios ganhou o botão WhatsApp por cartão; números são mascarados e o conteúdo enviado não inclui credenciais, payloads ou listas completas de tarefas.

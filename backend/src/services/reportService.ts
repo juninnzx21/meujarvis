@@ -22,6 +22,46 @@ function maskPhone(value: string) {
   return digits.length > 4 ? `***${digits.slice(-4)}` : "";
 }
 
+function integrationName(value: string) {
+  return ({
+    apiPublic: "API pública",
+    n8n: "n8n",
+    whatsapp: "WhatsApp",
+    evolution: "Evolution",
+    homeAssistant: "Casa inteligente",
+    finance: "Financeiro",
+    backup: "Backup",
+    monitoring: "Monitoramento",
+    openai: "OpenAI",
+    gemini: "Gemini"
+  } as Record<string, string>)[value] ?? value;
+}
+
+function statusText(value: unknown) {
+  const record = asRecord(value);
+  const raw = String(record.status ?? record.configured ?? value ?? "").toLowerCase();
+  if (value === true || /^(ok|success|configured|operational|connected|running|healthy)$/.test(raw)) return "✅ ativo";
+  if (value === false || /^(pending|not_configured|disabled|degraded|error|false|stopped)$/.test(raw)) return "⚠️ pendente";
+  return raw ? "ℹ️ " + raw.replaceAll("_", " ") : "⚠️ pendente";
+}
+
+function integrationStatus(value: unknown) {
+  const record = asRecord(value);
+  if ("pendingImports" in record || "pendingReviewRows" in record) {
+    const pending = Number(record.pendingImports ?? 0) + Number(record.pendingReviewRows ?? 0);
+    return pending ? `⚠️ ${pending} pendência(s)` : "✅ em dia";
+  }
+  if ("lastBackupAt" in record) return record.lastBackupAt ? "✅ disponível" : "⚠️ pendente";
+  return statusText(value);
+}
+
+function recommendationLines(data: Record<string, unknown>) {
+  const recommendations = Array.isArray(data.recommendations) ? data.recommendations : [];
+  return recommendations.length
+    ? ["", "📍 Próximos passos:", ...recommendations.slice(0, 2).map((item) => "• " + String(item))]
+    : [];
+}
+
 /** Identifies the report a user requested in a WhatsApp message. */
 export function reportKindFromText(text: string): ReportKind | null {
   const normalized = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -34,7 +74,75 @@ export function reportKindFromText(text: string): ReportKind | null {
 }
 
 /** Keeps WhatsApp reports short and free of task contents, credentials, or raw payloads. */
+function formatPrettyReport(kind: ReportKind, report: unknown) {
+  const data = asRecord(report);
+  if (kind === "tasks") {
+    const overdue = count(data.overdue);
+    return [
+      "🤖 JARVIS • Pendências",
+      "",
+      "📊 Visão geral",
+      "• Abertas: " + count(data.open),
+      "• Atrasadas: " + overdue,
+      "• Para hoje: " + count(data.today),
+      "• Concluídas: " + Number(data.doneCount ?? 0),
+      "",
+      overdue ? "⚠️ Atenção: você tem " + overdue + " tarefa(s) atrasada(s)." : "✅ Nenhuma tarefa atrasada no momento.",
+      ...recommendationLines(data)
+    ].join("\n");
+  }
+  if (kind === "system") {
+    const health = asRecord(data.health);
+    const scheduler = asRecord(health.scheduler);
+    return [
+      "🤖 JARVIS • Status do sistema",
+      "",
+      "🧠 Aplicação: " + statusText(health.app),
+      "🗄️ Banco de dados: " + statusText(health.database),
+      "⏱️ Agendador: " + (scheduler.running ? "✅ rodando" : "⚠️ parado"),
+      "📱 WhatsApp: " + statusText(health.whatsappConfigured),
+      "🔁 n8n: " + statusText(health.n8nConfigured),
+      "🏠 Casa inteligente: " + statusText(health.homeAssistantConfigured),
+      ...recommendationLines(data)
+    ].join("\n");
+  }
+  if (kind === "activity") {
+    return [
+      "🤖 JARVIS • Atividade recente",
+      "",
+      "🧾 Eventos registrados: " + count(data.logs),
+      "💬 Mensagens: " + count(data.messages),
+      "⚙️ Rotinas executadas: " + count(data.routineRuns),
+      "",
+      "Consulte o painel para ver os detalhes completos.",
+      ...recommendationLines(data)
+    ].join("\n");
+  }
+  const integrations = asRecord(data.integrations);
+  const integrationSummary = Object.entries(integrations)
+    .slice(0, 6)
+    .map(([name, value]) => "• " + integrationName(name) + ": " + integrationStatus(value));
+  return [
+    "🤖 JARVIS • Resumo das últimas 24h",
+    "",
+    "📊 Visão geral",
+    "• Tarefas abertas: " + count(data.openTasks),
+    "• Tarefas concluídas: " + count(data.doneTasks),
+    "• Memórias novas: " + count(data.recentMemories),
+    "• Alertas e falhas: " + count(data.recentErrors),
+    "",
+    "🔌 Integrações",
+    ...(integrationSummary.length ? integrationSummary : ["• Sem dados disponíveis."]),
+    count(data.recentErrors) ? "⚠️ Há alertas recentes para revisar no painel." : "✅ Nenhum alerta relevante nas últimas 24h.",
+    ...recommendationLines(data)
+  ].join("\n");
+}
+
 export function formatReportForWhatsApp(kind: ReportKind, report: unknown) {
+  return formatPrettyReport(kind, report);
+}
+
+export function formatLegacyReportForWhatsApp(kind: ReportKind, report: unknown) {
   const data = asRecord(report);
   if (kind === "tasks") {
     return [
