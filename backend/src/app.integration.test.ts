@@ -640,6 +640,7 @@ describe("JARVIS Home AI API", () => {
     });
 
     const entities = await request(app).get("/api/home-assistant/entities").set(auth()).expect(200);
+    console.log("HOME_ASSISTANT_ENTITIES_FIXTURE", JSON.stringify(entities.body));
     expect(entities.body.grouped.light.length).toBe(1);
     expect(entities.body.grouped.sensor.length).toBe(1);
 
