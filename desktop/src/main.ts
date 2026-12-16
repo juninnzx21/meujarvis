@@ -471,6 +471,9 @@ if (!singleInstanceLock) {
     if (allowed) { microphoneAuthorizedUntil = 0; microphonePermissionGranted = true; }
     callback(allowed);
   });
+  ipcMain.on("jarvis:app-version", (event) => {
+    event.returnValue = trustedSender(event.sender) ? app.getVersion() : "";
+  });
   ipcMain.handle("jarvis:show-assistant", (event) => {
     if (!trustedSender(event.sender) || event.senderFrame !== event.sender.mainFrame) return false;
     showAssistant();

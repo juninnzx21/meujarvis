@@ -1,31 +1,41 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, Bot, Check, Download, ExternalLink, Monitor, ShieldCheck, Smartphone, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
+import { CURRENT_RELEASE_VERSION, detectInstallPlatform, getReleaseStatus, isStandalone, markInstalledVersion, type ReleaseStatus, updatePwa } from "../../services/releaseService";
 
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
 
-function getPlatform() {
-  const agent = navigator.userAgent.toLowerCase();
-  if (/android/.test(agent)) return "android";
-  if (/iphone|ipad|ipod/.test(agent)) return "ios";
-  return "desktop";
-}
-
 export function InstallPage() {
   const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null);
-  const [platform] = useState(getPlatform);
-  const [installed, setInstalled] = useState(() => window.matchMedia("(display-mode: standalone)").matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone));
+  const [releaseStatus, setReleaseStatus] = useState<ReleaseStatus>(() => ({
+    platform: detectInstallPlatform(),
+    installed: isStandalone() || Boolean(window.jarvisDesktop?.isDesktop),
+    nativeDesktop: Boolean(window.jarvisDesktop?.isDesktop),
+    installedVersion: null,
+    latestVersion: CURRENT_RELEASE_VERSION,
+    updateAvailable: false
+  }));
   const [message, setMessage] = useState("");
+  const platform = releaseStatus.platform;
+  const installed = releaseStatus.installed;
 
   useEffect(() => {
+    let active = true;
+    void getReleaseStatus().then((status) => { if (active) setReleaseStatus(status); });
     const onPrompt = (event: Event) => {
       event.preventDefault();
       setPromptEvent(event as InstallPromptEvent);
     };
-    const onInstalled = () => { setInstalled(true); setPromptEvent(null); setMessage("JARVIS instalado com sucesso neste dispositivo."); };
+    const onInstalled = () => {
+      markInstalledVersion(CURRENT_RELEASE_VERSION);
+      setReleaseStatus((current) => ({ ...current, installed: true, installedVersion: CURRENT_RELEASE_VERSION, updateAvailable: false }));
+      setPromptEvent(null);
+      setMessage("JARVIS instalado com sucesso neste dispositivo.");
+    };
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
+      active = false;
       window.removeEventListener("beforeinstallprompt", onPrompt);
       window.removeEventListener("appinstalled", onInstalled);
     };
@@ -37,6 +47,15 @@ export function InstallPage() {
     const choice = await promptEvent.userChoice;
     setMessage(choice.outcome === "accepted" ? "Instalação iniciada. Procure o ícone do JARVIS na tela inicial ou na área de trabalho." : "Tudo bem. Você pode instalar depois pelo menu do navegador.");
     setPromptEvent(null);
+  }
+
+  async function updateInstalledPwa() {
+    setMessage("Procurando a atualização mais recente do JARVIS...");
+    try {
+      await updatePwa();
+    } catch {
+      setMessage("Não foi possível atualizar automaticamente. Reabra o JARVIS com internet e tente novamente.");
+    }
   }
 
   const device = platform === "android" ? "Android" : platform === "ios" ? "iPhone ou iPad" : "Windows ou computador";
@@ -55,9 +74,12 @@ export function InstallPage() {
           <h1>Leve o JARVIS<br /><span>com você.</span></h1>
           <p className="install-lede">Instale o app no celular ou computador para abrir mais rápido, usar tela cheia e falar com seu assistente em uma interface feita para cada dispositivo.</p>
           <div className="install-hero__actions">
-            {promptEvent && <button type="button" className="install-primary" onClick={() => void install()}><Download size={18} /> Instalar neste dispositivo</button>}
-            {platform === "desktop" && <><a className="install-primary" href="/downloads/JARVIS-Desktop-Setup-x64.exe" download><Download size={18} /> Baixar JARVIS Desktop para Windows</a><a className="install-secondary" href="/downloads/JARVIS-Desktop-Setup-x64.exe.sha256.txt" target="_blank" rel="noreferrer">Verificar SHA-256</a></>}
-            {installed && <span className="install-success"><Check size={17} /> Instalado neste dispositivo</span>}
+            {promptEvent && !installed && <button type="button" className="install-primary" onClick={() => void install()}><Download size={18} /> Instalar neste dispositivo</button>}
+            {platform === "desktop" && (!installed || releaseStatus.updateAvailable) && releaseStatus.nativeDesktop && <><a className="install-primary" href="/downloads/JARVIS-Desktop-Setup-x64.exe" download><Download size={18} /> Baixar atualização v{releaseStatus.latestVersion}</a><a className="install-secondary" href="/downloads/JARVIS-Desktop-Setup-x64.exe.sha256.txt" target="_blank" rel="noreferrer">Verificar SHA-256</a></>}
+            {platform === "desktop" && !installed && !releaseStatus.nativeDesktop && <><a className="install-primary" href="/downloads/JARVIS-Desktop-Setup-x64.exe" download><Download size={18} /> Baixar JARVIS Desktop para Windows</a><a className="install-secondary" href="/downloads/JARVIS-Desktop-Setup-x64.exe.sha256.txt" target="_blank" rel="noreferrer">Verificar SHA-256</a></>}
+            {installed && !releaseStatus.updateAvailable && <span className="install-success"><Check size={17} /> Instalado neste dispositivo</span>}
+            {releaseStatus.updateAvailable && !releaseStatus.nativeDesktop && <button type="button" className="install-primary" onClick={() => void updateInstalledPwa()}><Download size={18} /> Atualizar para v{releaseStatus.latestVersion}</button>}
+            {releaseStatus.updateAvailable && <span className="install-message">Nova versão disponível: v{releaseStatus.latestVersion}</span>}
             <Link to="/login" className="install-secondary">Usar no navegador <ArrowRight size={16} /></Link>
           </div>
           {message && <p role="status" className="install-message">{message}</p>}
