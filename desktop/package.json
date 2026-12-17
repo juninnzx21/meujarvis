@@ -1,6 +1,6 @@
 {
   "name": "jarvis-desktop-companion",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "author": "Juninnzxtec",
   "private": true,
   "description": "Companion desktop seguro do JARVIS para Windows",
@@ -20,7 +20,7 @@
   },
   "build": {
     "appId": "br.com.juninnzxtec.jarvis.desktop",
-    "productName": "JARVIS 2.0 Desktop",
+    "productName": "JARVIS 2.1 Desktop",
     "directories": { "output": "release" },
     "files": ["dist/**/*", "renderer-dist/**/*", "assets/**/*", "package.json"],
     "win": { "icon": "assets/jarvis.ico", "target": [{ "target": "nsis", "arch": ["x64"] }] },
@@ -33,4 +33,5 @@
     }
   }
 }
+
 

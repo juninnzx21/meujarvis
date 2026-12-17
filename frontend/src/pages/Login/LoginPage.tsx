@@ -43,7 +43,7 @@ export function LoginPage() {
       <motion.form initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} onSubmit={submit} className="glass w-full max-w-md rounded-3xl p-8">
         <div className="mb-8 text-center">
           <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl bg-cyan-400/15 text-cyanx shadow-glow"><Bot size={34} /></div>
-          <h1 className="text-3xl font-black text-white">JARVIS 2.0</h1>
+          <h1 className="text-3xl font-black text-white">JARVIS 2.1</h1>
           <p className="mt-2 text-slate-300">Seu assistente inteligente para casa, rotina e automações.</p>
         </div>
         <label className="mb-4 block text-sm font-semibold text-slate-300">Email<input name="email" className="input mt-2" type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
@@ -58,4 +58,5 @@ export function LoginPage() {
     </>
   );
 }
+
 

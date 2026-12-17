@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const packageJson = JSON.parse(readFileSync(resolve(__dirname, "package.json"), "utf8")) as { version?: string };
-const releaseVersion = packageJson.version || "2.0.0";
+const releaseVersion = packageJson.version || "2.1.0";
 
 export default defineConfig({
   plugins: [react()],
@@ -18,3 +18,4 @@ export default defineConfig({
     }
   }
 });
+

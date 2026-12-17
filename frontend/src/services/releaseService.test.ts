@@ -25,9 +25,10 @@ describe("releaseService", () => {
   });
 
   it("mantém o download oculto depois que a instalação PWA foi registrada", async () => {
-    markInstalledVersion("2.0.0");
-    vi.mocked(api.get).mockResolvedValue({ data: { version: "2.0.0" } } as never);
+    markInstalledVersion("2.1.0");
+    vi.mocked(api.get).mockResolvedValue({ data: { version: "2.1.0" } } as never);
 
-    await expect(getReleaseStatus()).resolves.toMatchObject({ installed: true, nativeDesktop: false, installedVersion: "2.0.0", updateAvailable: false });
+    await expect(getReleaseStatus()).resolves.toMatchObject({ installed: true, nativeDesktop: false, installedVersion: "2.1.0", updateAvailable: false });
   });
 });
+

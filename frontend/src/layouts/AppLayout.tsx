@@ -92,7 +92,7 @@ export function AppLayout() {
         <div className="mb-8 flex items-center gap-3">
           <div className="grid h-11 w-11 place-items-center rounded-2xl bg-cyan-400/15 text-cyanx"><Bot /></div>
           <div>
-            <h1 className="font-black text-white">JARVIS 2.0</h1>
+            <h1 className="font-black text-white">JARVIS 2.1</h1>
             <p className="text-xs text-slate-400">Casa, rotina e automacoes</p>
           </div>
         </div>
@@ -141,4 +141,5 @@ export function AppLayout() {
     </div>
   );
 }
+
 

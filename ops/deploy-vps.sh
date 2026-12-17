@@ -65,6 +65,10 @@ if [[ -n "${JARVIS_SCHEDULER_ENABLED:-}" ]]; then
   sed -i '/^SCHEDULER_ENABLED=/d' "$ENV_FILE"
   printf 'SCHEDULER_ENABLED=%s\n' "$JARVIS_SCHEDULER_ENABLED" >> "$ENV_FILE"
 fi
+if [[ -n "${JARVIS_APP_VERSION:-}" ]]; then
+  sed -i '/^APP_VERSION=/d' "$ENV_FILE"
+  printf 'APP_VERSION=%s\n' "$JARVIS_APP_VERSION" >> "$ENV_FILE"
+fi
 
 clear_non_live_db_clients() {
   # The live backend is pinned to .3 on the staging network. Other clients
@@ -181,3 +185,4 @@ clear_non_live_db_clients
 docker rm -f "${BACKEND}-${PREVIOUS_SUFFIX}" "${FRONTEND}-${PREVIOUS_SUFFIX}" >/dev/null 2>&1 || true
 
 log "deployment complete commit=$COMMIT backup=$DB_BACKUP"
+
