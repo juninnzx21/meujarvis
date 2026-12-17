@@ -10,6 +10,15 @@ Resultado: **PUBLICADO NA VPS E VALIDADO COM RESSALVAS**.
 - Chamadas reais de IA, microfone fisico, TTS externo e WhatsApp nao foram disparadas nesta validacao; nao ha afirmacao de teste funcional desses provedores.
 # FINAL_VALIDATION_REPORT
 
+## Brain - perfil pessoal contextual - 2026-12-17
+
+Resultado: **CORRIGIDO NO CÓDIGO; NÃO PUBLICADO AINDA**.
+
+- A consulta ampla de perfil usa as memórias de maior importância e evita o health operacional desatualizado.
+- O fallback local deixa de responder apenas com “não encontrei contexto” quando o provedor externo não está configurado.
+- A resposta distingue base interna do JARVIS de conversas externas do ChatGPT e não inventa informações ausentes.
+- O fluxo continua redigindo segredos e sem executar ações sensíveis.
+
 ## Escopo por usuario para comandos Home Assistant - publicacao 2026-12-13
 
 Resultado: **PUBLICADO E VALIDADO COM RESSALVAS OPERACIONAIS**.
@@ -104,7 +113,7 @@ Resultado desta rodada: **APROVADO COM RESSALVAS**.
 - Produção: `https://jarvis.juninnzxtec.com.br` OK, API oficial `https://apijarvis.juninnzxtec.com.br/api` OK, health público OK, health full OK, `https://n8njarvis.juninnzxtec.com.br` OK.
 - Segurança: `.env`, backups, imports, documents, n8n/data, node_modules e dist ignorados. Nenhum segredo real versionado identificado.
 - WhatsApp/Evolution: testes automatizados do webhook passaram, incluindo wake phrase, fromMe/grupo e anexos. Uso real ainda depende de credenciais/configuração operacional.
-- Financeiro: testes de contas, categorias, assistente, OFX/CSV, revisão obrigatória e importação aprovada passaram; o planejamento separado de obrigações/snapshots foi incluído sem lançar estimativas como transações confirmadas.
+- Financeiro: testes de contas, categorias, assistente, OFX/CSV, revisão obrigatória e importação aprovada passaram.
 - Documentos/RAG: endpoints e frontend existem; busca textual/local preparada; IA externa/pgvector não ativados por padrão.
 - PWA/mobile: manifest, service worker seguro, atalhos e `/mobile-assistant` validados por código/build.
 
@@ -225,7 +234,6 @@ Seguranca:
 - Rotinas.
 - Relatorios.
 - Notificacoes.
-- Lembretes financeiros com entrega interna no painel/PWA/desktop e envio WhatsApp protegido por confirmação.
 - Tarefas vencidas/lembretes.
 - Financeiro.
 - Assistente financeiro.
@@ -610,49 +618,3 @@ O frontend também passou a oferecer um diagnóstico agregado sem envio real de 
 - Permissões: microfone permanece opt-in e temporário; não há câmera, escuta em segundo plano, shell arbitrário ou permissão irrestrita de arquivos.
 - O instalador atualizado foi aplicado em `E:\jarvis-home-assistant\JARVIS-Desktop-installed`; o artefato em `desktop/release` tem SHA-256 `75BB3D8C5EE6060105295C72B87D9B520D9125991DDD3A81A86381D472764B87`.
 
-## Correção de dívidas por WhatsApp — 2026-12-14
-
-- Adicionada guarda de domínio para identificar dívida, cobrança e contas a pagar sem confundir com entrada/saída.
-- Adicionado teste unitário para a guarda de dívida.
-- O retorno explica os campos necessários e não grava valores no Controle Financeiro atual, que não possui endpoint separado de dívidas.
-
-## Captura de voz e fallback de resposta — 2026-12-14
-
-- Frontend: `npm run validate` aprovado (typecheck, build e 37 testes).
-- Perguntas de texto continuam chegando ao Brain quando o controle local está pendente; comandos locais ainda exigem consentimento.
-- Erros de microfone encerram o modo de conversa e restauram “Ativar conversa por voz”.
-- Deploy público validado: `https://jarvis.juninnzxtec.com.br/` respondeu HTTP 200 e serviu o asset `index-CH-hSmRZ.js` da imagem `20261214-voice`.
-- O reconhecimento pode continuar bloqueado pelo Windows ou pelo navegador até que o usuário habilite o microfone para o JARVIS; isso não é alterado pelo deploy.
-- Companion: `npm run validate` e `npm run dist:win` aprovados; instalador x64 gerado com SHA-256 `7D311FE235EA9FF28A42C9BA431E60EF26882F3FAF0488EBFD4D4D2C94058341`.
-
-## Sessao persistente do JARVIS Desktop — 2026-12-15
-
-- Implementado armazenamento seguro do JWT com `safeStorage`/DPAPI e handlers IPC de carregar, salvar e limpar sessão.
-- O fluxo React restaura a sessão no início, valida `/auth/me` antes de abrir o painel e apaga tokens expirados; o logout remove a sessão protegida.
-- Desktop: `npm run validate` aprovado (typecheck, build e 5 testes).
-- Frontend: `npm run validate` aprovado (typecheck, 37 testes e build; permanece apenas o aviso conhecido de bundle acima de 500 kB).
-- Backend: `prisma generate`, typecheck e typecheck de seeds passaram; os testes de integração não iniciaram por ausência local de `DATABASE_URL` e `JWT_SECRET`.
-- A publicação do instalador/VPS ainda requer gerar o novo artefato desktop e executar o canal de deploy autorizado; a mudança não altera credenciais existentes.
-- Instalador x64 gerado e validado como PE (`MZ`): 111.311.377 bytes, SHA-256 `0561953B5AABBB48CDE1171B125A103D135FA6328F25EB6A6DEDFD506A1BF196`; o `app.asar` contém os três handlers de sessão.
-
-## Relatorios com entrega WhatsApp — 2026-12-16
-
-- Formatação revisada: pendências, sistema, atividade e resumo diário agora têm títulos, indicadores, alertas e próximos passos legíveis no celular.
-
-- Adicionado `POST /api/reports/:kind/whatsapp` com confirmação obrigatória e destino derivado do último inbound do usuário.
-- O webhook oficial reconhece pedidos de resumo/pendências/status/atividade com `ei jarvis` e encaminha um texto resumido para o mesmo número.
-- A interface de Relatorios ganhou o botão WhatsApp por cartão; números são mascarados e o conteúdo enviado não inclui credenciais, payloads ou listas completas de tarefas.
-- Typecheck do backend e frontend aprovados nesta rodada. A suíte de integração ainda depende de `DATABASE_URL` e `JWT_SECRET` no ambiente local.
-
-
-## Integração ChatGPT financeira — candidata (2026-12-17)
-
-MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de planejamento e diagnóstico independente dos relatórios. Consulte [guia de integração](integrations/chatgpt/README.md). A publicação e a conexão de conta dependem da validação CI e da autorização do usuário. Não há dados financeiros pessoais versionados.
-
-## Scheduler seguro em produção — 2026-12-17
-
-O script de deploy agora permite ligar o scheduler somente quando a operação define `JARVIS_SCHEDULER_ENABLED=true`. A ativação mantém as barreiras contra WhatsApp, shell, envio em massa e ações sensíveis do Home Assistant.
-
-## Ícone do companion Windows — 2026-12-17
-
-O companion agora define o ICO nativo também na janela principal, corrigindo o ícone genérico exibido na barra de tarefas/Alt+Tab. `desktop/npm run validate` passou (typecheck, build e cinco testes) e `npm run dist:win` gerou o instalador x64 com SHA-256 `98f4d7d9d53726b9dccc32faa75f91f08f50b46ce65cb41906c7a746ad2da9d5`.
