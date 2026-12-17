@@ -3,6 +3,7 @@ import { findRelevantMemories } from "../../services/memorySearchService.js";
 import { redactSensitive } from "../../utils/redact.js";
 import type { BrainContext, BrainIntent, BrainMode, BrainSourceItem } from "./brain.types.js";
 import { toolRegistryService } from "./toolRegistry.service.js";
+import { isPersonalProfileQuery } from "./intentRouter.service.js";
 
 function excerpt(value: unknown, max = 420) {
   const safeValue = value && typeof value === "object"
@@ -17,8 +18,7 @@ function source(type: BrainSourceItem["type"], title: string, value: unknown, id
 
 export class ContextBuilderService {
   async build(userId: string, message: string, mode: BrainMode, intent?: BrainIntent): Promise<BrainContext> {
-    const normalizedMessage = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const broadPersonalQuery = intent === "memory.query" && /o que voce sabe sobre mim|quem sou eu|me descreva|meu perfil|meus projetos|minha stack|minhas prioridades|minhas preferencias|o que tem salvo sobre mim/.test(normalizedMessage);
+    const broadPersonalQuery = intent === "memory.query" && isPersonalProfileQuery(message);
     const memoryLimit = broadPersonalQuery
       ? mode === "deep" ? 24 : mode === "quick" ? 8 : 16
       : mode === "deep" ? 10 : mode === "quick" ? 3 : 6;
