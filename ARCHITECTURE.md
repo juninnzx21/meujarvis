@@ -331,3 +331,7 @@ O mesmo módulo cria uma janela transparente, sem moldura e sempre no topo para 
 
 O companion empacota `frontend/dist` em `renderer-dist` e serve essa cópia por uma porta HTTP local em `127.0.0.1`, evitando que a interface principal seja um webview do domínio público. O renderer identifica o bridge nativo e usa a API oficial HTTPS. `trustedSender` aceita somente a origem local criada pelo próprio processo ou o domínio oficial; a permissão de mídia continua restrita a áudio e a uma autorização temporária disparada pelo usuário.
 
+## Resolução da API no login web
+
+`resolveApiBaseUrl` distingue três cenários: o companion Electron pode usar `/api` através do proxy local; o desenvolvimento local pode usar `/api`; e o navegador em `jarvis.juninnzxtec.com.br` sempre usa `https://apijarvis.juninnzxtec.com.br/api`. Mesmo que um build antigo injete `VITE_API_URL=/api`, a origem pública dedicada prevalece. Isso evita que a tentativa de login receba o HTML do frontend no lugar da resposta JSON de `/auth/login`.
+
