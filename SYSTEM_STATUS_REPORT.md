@@ -21,6 +21,15 @@ Status: **CORRIGIDO LOCALMENTE; publicação pendente de merge/deploy**.
 - O classificador passou a reconhecer “quem sou eu?” e “me descreva” como `memory.query`.
 - Typecheck e teste unitário do roteador devem ser executados antes de publicar; nenhum segredo é incluído na resposta.
 
+## Brain - roteamento de tarefas e financeiro - 2026-12-17
+
+Status: **CORRIGIDO LOCALMENTE; publicação pendente de merge/deploy**.
+
+- `liste minhas tarefas` deixou de ser interpretado como comando do Windows e agora usa `task.query`.
+- “situação financeira”/“situação financeira” reconhece as variações feminina e masculina e usa `finance.query`.
+- O fallback local formata tarefas, saldos e pendências sem despejar JSON bruto de health ou ferramentas.
+- O companion Desktop só recebe frases que tenham um alvo local explícito, como arquivo, pasta, aplicativo ou jogo.
+
 ## Escopo por usuario para comandos Home Assistant - 2026-12-13
 
 Status: **PUBLICADO NA VPS E VALIDADO COM RESSALVAS**.
