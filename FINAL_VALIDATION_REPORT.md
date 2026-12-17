@@ -225,6 +225,7 @@ Seguranca:
 - Rotinas.
 - Relatorios.
 - Notificacoes.
+- Lembretes financeiros com entrega interna no painel/PWA/desktop e envio WhatsApp protegido por confirmação.
 - Tarefas vencidas/lembretes.
 - Financeiro.
 - Assistente financeiro.

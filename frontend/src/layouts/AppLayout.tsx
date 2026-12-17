@@ -1,6 +1,6 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { Activity, Banknote, Bell, Bot, Brain, Cable, Download, FileText, Gauge, Home, Landmark, Laptop, ListChecks, ListTodo, LogOut, Menu, MessageSquare, Mic, PackageCheck, PieChart, PlaySquare, ScrollText, Settings, Share2, Smartphone, WalletCards } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { JarvisFloatingAssistant } from "../components/JarvisFloatingAssistant";
 import { PermissionCenter } from "../components/PermissionCenter";
 import { PwaInstallPrompt } from "../components/PwaInstallPrompt";
@@ -52,11 +52,31 @@ const mobileItems = [
 export function AppLayout() {
   const [open, setOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const knownUnread = useRef<number | null>(null);
   const { user, logout } = useAuth();
   useEffect(() => {
-    api.get("/notifications?unread=true")
-      .then((res) => setUnreadCount(res.data.unreadCount ?? 0))
-      .catch(() => setUnreadCount(0));
+    let active = true;
+    async function refresh(announce: boolean) {
+      try {
+        const res = await api.get("/notifications?unread=true");
+        if (!active) return;
+        const next = res.data.unreadCount ?? 0;
+        if (announce && knownUnread.current !== null && next > knownUnread.current) {
+          const latest = res.data.notifications?.[0];
+          const title = latest?.title || "JARVIS";
+          const body = latest?.message || "Você tem uma nova notificação.";
+          if (window.jarvisDesktop?.notify) void window.jarvisDesktop.notify(title, body);
+          else if (typeof Notification !== "undefined" && Notification.permission === "granted") new Notification(title, { body });
+        }
+        knownUnread.current = next;
+        setUnreadCount(next);
+      } catch {
+        if (active) setUnreadCount(0);
+      }
+    }
+    void refresh(false);
+    const timer = window.setInterval(() => void refresh(true), 30_000);
+    return () => { active = false; window.clearInterval(timer); };
   }, []);
   return (
     <div className="min-h-screen pb-20 lg:flex lg:pb-0">

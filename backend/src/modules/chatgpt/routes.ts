@@ -145,13 +145,22 @@ const statusInput = z.strictObject({ status: z.enum(["pending", "paid", "cancele
 const ledgerInput = z.strictObject({ from: z.iso.date(), to: z.iso.date() });
 const empty = z.strictObject({});
 const confirmation = z.strictObject({ ...chatImportSchema.shape, confirm: z.literal(true) });
+const reminderInput = z.strictObject({
+  obligationId: shortString,
+  reminderAt: z.iso.datetime({ offset: true }),
+  reminderChannels: z.array(z.enum(["app", "whatsapp"])).min(1).max(2).default(["app"]),
+  whatsappPhone: z.string().regex(/^\d{10,15}$/).nullable().optional()
+});
+const paymentConfirmationInput = z.strictObject({ obligationId: shortString, paidAt: z.iso.datetime({ offset: true }).optional() });
 const defs = [
   { name: "finance_current", description: "Consulta saldo estimado do planejamento e compromissos pendentes. Não é saldo bancário em tempo real.", schema: empty, write: false },
   { name: "finance_obligations", description: "Lista seus compromissos, inclusive pagos e cancelados.", schema: statusInput, write: false },
   { name: "finance_ledger_summary", description: "Consulta totais do livro-caixa confirmado no mês, sem identificadores bancários.", schema: empty, write: false },
   { name: "finance_ledger", description: "Consulta até 200 movimentações em intervalo. Datas YYYY-MM-DD; fim exclusivo.", schema: ledgerInput, write: false },
   { name: "finance_preview_import", description: "Verifica duplicidades e conflitos antes de importar planejamento. Não altera dados.", schema: chatImportSchema, write: false },
-  { name: "finance_import_planning", description: "Importa planejamento financeiro da conversa após prévia e confirmação do usuário. Não altera o livro-caixa nem executa pagamentos.", schema: confirmation, write: true }
+  { name: "finance_import_planning", description: "Importa planejamento financeiro da conversa após prévia e confirmação do usuário. Não altera o livro-caixa nem executa pagamentos.", schema: confirmation, write: true },
+  { name: "finance_prepare_payment_reminder", description: "Agenda lembrete de compromisso financeiro e entrega interna. O WhatsApp nunca é enviado automaticamente.", schema: reminderInput, write: true },
+  { name: "finance_confirm_payment", description: "Marca um compromisso como pago e registra a confirmação interna. Não envia WhatsApp automaticamente.", schema: paymentConfirmationInput, write: true }
 ];
 const toolList = defs.map(t => {
   const securitySchemes = [{ type: "oauth2", scopes: [t.write ? "finance.write" : "finance.read"] }];
@@ -218,6 +227,16 @@ chatgptRouter.post("/mcp", asyncHandler(async (req, res) => {
     case "finance_import_planning": {
       const { confirm: _confirm, ...payload } = confirmation.parse(arg);
       result = await importChatPlanning(userId, payload); break;
+    }
+    case "finance_prepare_payment_reminder": {
+      const input = reminderInput.parse(arg);
+      result = await financialPlanningService.updateObligation(userId, input.obligationId, input);
+      break;
+    }
+    case "finance_confirm_payment": {
+      const input = paymentConfirmationInput.parse(arg);
+      result = await financialPlanningService.confirmPayment(userId, input.obligationId, input.paidAt);
+      break;
     }
   }
   return send({ content: [{ type: "text", text: JSON.stringify(result) }] });

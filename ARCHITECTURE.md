@@ -152,6 +152,8 @@ As memorias cobrem identidade, stack, preferencias de resposta, validacao, promp
 - Lembretes usam `Task.reminderAt` e `Task.reminderSentAt`.
 - Alertas de vencimento usam `Task.dueDate` e `Task.overdueNotifiedAt`.
 - Cada execucao segura cria `RoutineRun`, `SystemLog` e `Notification`.
+- `FinancialObligation` suporta `reminderAt`, canais `app`/`whatsapp` e estado de entrega. O scheduler cria a notificação interna e nunca dispara WhatsApp automaticamente; o envio e a confirmação de pagamento passam por rota autenticada e confirmação explícita.
+- A camada web/PWA consulta notificações periodicamente e pode exibir avisos nativos quando o usuário concede permissão; o companion Electron usa a mesma fila e o canal nativo do sistema.
 - O scheduler bloqueia WhatsApp direto, Home Assistant sensivel, shell, envio em massa e acoes destrutivas.
 - `/api/health/full` inclui status do scheduler para a tela `/status` e scripts operacionais.
 

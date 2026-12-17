@@ -18,6 +18,8 @@ export const jarvisEventTypes = [
   "integration.failed",
   "finance.transaction.created",
   "finance.statement.import.created",
+  "finance.obligation.reminder",
+  "finance.obligation.paid",
   "whatsapp.command.received",
   "whatsapp.file.received",
   "homeassistant.action.executed",

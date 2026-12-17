@@ -260,7 +260,7 @@ API dedicada:
 - Mobile/PWA: implementado no frontend; sem escuta continua; service worker nao cacheia API.
 - Home Assistant: preparado; producao sem credenciais.
 - Financeiro: funcional nos testes, incluindo contas, categorias, transacoes, assistente e importacao; planejamento separado para obrigações e snapshots de conversas foi adicionado.
-- Planejamento financeiro: `FinancialObligation`/`FinancialPlanSnapshot` e `/api/finance/planning/*` preservam estimativas fora do livro-caixa confirmado e usam chaves idempotentes.
+- Planejamento financeiro: `FinancialObligation`/`FinancialPlanSnapshot` e `/api/finance/planning/*` preservam estimativas fora do livro-caixa confirmado e usam chaves idempotentes. Compromissos têm lembretes internos com canais app/WhatsApp, confirmação manual antes de envio externo e confirmação de pagamento registrada.
 - Importacao bancaria: OFX/CSV e revisao obrigatoria implementadas/testadas.
 - Scripts: validate/backup/status funcionam. `status-jarvis.ps1` mostra backend/frontend locais indisponiveis quando os servidores dev nao estao iniciados, o que nao bloqueia build/testes.
 

@@ -878,6 +878,44 @@ describe("JARVIS Home AI API", () => {
     env.SCHEDULER_ENABLED = previous;
   });
 
+  it("creates financial obligation reminders and confirms payment without automatic WhatsApp", async () => {
+    const previous = env.SCHEDULER_ENABLED;
+    env.SCHEDULER_ENABLED = true;
+    const sourceKey = `obligation-reminder-${Date.now()}`;
+    const obligation = await request(app)
+      .post("/api/finance/planning/obligations")
+      .set(auth())
+      .send({
+        sourceKey,
+        creditor: "Credor de teste",
+        description: "Parcela de teste",
+        amount: 125.5,
+        dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+      })
+      .expect(201);
+    const configured = await request(app)
+      .post(`/api/finance/planning/obligations/${obligation.body.obligation.id}/reminder`)
+      .set(auth())
+      .send({ reminderAt: new Date(Date.now() - 60_000).toISOString(), reminderChannels: ["app"] })
+      .expect(200);
+
+    expect(configured.body.obligation.reminderChannels).toEqual(["app"]);
+    await schedulerService.runOnce(new Date());
+    const updated = await prisma.financialObligation.findUniqueOrThrow({ where: { id: obligation.body.obligation.id } });
+    expect(updated.reminderSentAt).toBeTruthy();
+    const reminderNotification = await prisma.notification.findFirst({ where: { userId, actionType: "financial_obligation_reminder", actionPayload: { path: ["obligationId"], equals: updated.id } } });
+    expect(reminderNotification).not.toBeNull();
+
+    const paid = await request(app)
+      .post(`/api/finance/planning/obligations/${updated.id}/confirm-payment`)
+      .set(auth())
+      .send({ sendWhatsApp: false })
+      .expect(200);
+    expect(paid.body.obligation.status).toBe("paid");
+    await prisma.financialObligation.delete({ where: { id: updated.id } });
+    env.SCHEDULER_ENABLED = previous;
+  });
+
   it("creates overdue task summary without duplicating alerts", async () => {
     const previous = env.SCHEDULER_ENABLED;
     env.SCHEDULER_ENABLED = true;

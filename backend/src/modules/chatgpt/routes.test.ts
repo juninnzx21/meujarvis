@@ -22,7 +22,7 @@ describe("MCP financeiro", () => {
     const tools = await request(app).post("/api/chatgpt/mcp").send(rpc("tools/list"));
     expect(tools.status).toBe(200);
     expect(tools.body.result.tools.map((t: {name: string}) => t.name)).toEqual([
-      "finance_current", "finance_obligations", "finance_ledger_summary", "finance_ledger", "finance_preview_import", "finance_import_planning"
+      "finance_current", "finance_obligations", "finance_ledger_summary", "finance_ledger", "finance_preview_import", "finance_import_planning", "finance_prepare_payment_reminder", "finance_confirm_payment"
     ]);
     expect(tools.body.result.tools.every((t: { securitySchemes: unknown[] }) => t.securitySchemes.length > 0)).toBe(true);
   });

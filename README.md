@@ -525,6 +525,8 @@ O companion nativo registra o início automático por usuário (`electron.app.JA
 
 Mensagens que mencionam dívida, cobrança ou contas a pagar recebem uma resposta explícita e segura. O JARVIS não converte uma dívida automaticamente em entrada ou saída: solicita credor, valor, vencimento e parcelas enquanto o Controle Financeiro não oferecer uma rota própria para dívidas.
 
+Compromissos financeiros agora podem receber lembretes no próprio JARVIS e no companion desktop/PWA (navegador e Android). O scheduler cria uma notificação única quando o lembrete vence, com proteção contra repetição. Se o canal WhatsApp for selecionado, o aviso fica preparado e exige confirmação explícita no painel antes do envio; o scheduler nunca envia WhatsApp automaticamente. O pagamento pode ser confirmado em `/api/finance/planning/obligations/:id/confirm-payment`, gerando confirmação interna e, somente com confirmação, uma mensagem WhatsApp.
+
 ### Voz e resposta no companion — 2026-12-14
 
 Perguntas comuns digitadas ou faladas seguem para o Brain mesmo quando a permissão de controle local ainda está pendente; somente comandos explícitos de abrir, executar, listar ou alterar o PC solicitam essa permissão. Erros de `SpeechRecognition`, inclusive `service-not-allowed` e falhas síncronas de inicialização, encerram o modo de conversa e devolvem o botão para “Ativar conversa por voz”, evitando o estado preso em “Pausar microfone”.
@@ -534,3 +536,5 @@ Perguntas comuns digitadas ou faladas seguem para o Brain mesmo quando a permiss
 ## Integração ChatGPT financeira — candidata (2026-12-17)
 
 MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de planejamento e diagnóstico independente dos relatórios. Consulte [guia de integração](integrations/chatgpt/README.md). A publicação e a conexão de conta dependem da validação CI e da autorização do usuário. Não há dados financeiros pessoais versionados.
+
+O MCP também expõe preparação de lembretes e confirmação interna de pagamentos (`finance_prepare_payment_reminder` e `finance_confirm_payment`). Esses comandos não enviam WhatsApp automaticamente; qualquer envio passa pelo painel e exige confirmação explícita.
