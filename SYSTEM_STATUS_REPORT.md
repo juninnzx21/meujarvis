@@ -11,6 +11,16 @@ Status: **PUBLICADO NA VPS E VERIFICADO COM RESSALVAS**.
 Limite: a qualidade final depende de provedor de IA e credenciais validas. Deploy em 2026-10-14: backup remoto criado e verificado; backend e frontend reconstruidos sem reiniciar bancos ou n8n. API publica e frontend responderam HTTP 200; health retornou app e banco OK, scheduler ativo.
 # SYSTEM_STATUS_REPORT
 
+## Brain - resposta contextual de perfil - 2026-12-17
+
+Status: **CORRIGIDO LOCALMENTE; publicação pendente de merge/deploy**.
+
+- Perguntas como “o que você sabe sobre mim?” agora carregam o perfil pessoal completo por importância, em vez de retornar apenas três memórias coincidentes.
+- O status operacional não é mais anexado a consultas de memória, evitando mostrar versões antigas (como 2.0) numa resposta sobre o usuário.
+- O fallback local gera resumo estruturado e informa que o JARVIS não acessa automaticamente todas as conversas do ChatGPT.
+- O classificador passou a reconhecer “quem sou eu?” e “me descreva” como `memory.query`.
+- Typecheck e teste unitário do roteador devem ser executados antes de publicar; nenhum segredo é incluído na resposta.
+
 ## Escopo por usuario para comandos Home Assistant - 2026-12-13
 
 Status: **PUBLICADO NA VPS E VALIDADO COM RESSALVAS**.
@@ -259,8 +269,7 @@ API dedicada:
 - WhatsApp/Evolution: preparado; producao sem credenciais; wake phrase implementada no codigo/testes; OFX/CSV via WhatsApp gera previa e nao importacao direta.
 - Mobile/PWA: implementado no frontend; sem escuta continua; service worker nao cacheia API.
 - Home Assistant: preparado; producao sem credenciais.
-- Financeiro: funcional nos testes, incluindo contas, categorias, transacoes, assistente e importacao; planejamento separado para obrigações e snapshots de conversas foi adicionado.
-- Planejamento financeiro: `FinancialObligation`/`FinancialPlanSnapshot` e `/api/finance/planning/*` preservam estimativas fora do livro-caixa confirmado e usam chaves idempotentes. Compromissos têm lembretes internos com canais app/WhatsApp, confirmação manual antes de envio externo e confirmação de pagamento registrada.
+- Financeiro: funcional nos testes, incluindo contas, categorias, transacoes, assistente e importacao.
 - Importacao bancaria: OFX/CSV e revisao obrigatoria implementadas/testadas.
 - Scripts: validate/backup/status funcionam. `status-jarvis.ps1` mostra backend/frontend locais indisponiveis quando os servidores dev nao estao iniciados, o que nao bloqueia build/testes.
 
@@ -561,45 +570,5 @@ O instalador x64 foi reconstruído e instalado em `E:\jarvis-home-assistant\JARV
 - A API do renderer local usa `https://apijarvis.juninnzxtec.com.br/api`; nenhuma chave foi embutida no pacote.
 - Instância única, AppUserModelId do Windows, bandeja e botão flutuante permanecem ativos.
 - Microfone: autorização temporária somente após interação explícita; o app não solicita escuta contínua, câmera ou acesso amplo ao disco. Arquivos locais seguem a política de pastas conhecidas e confirmações.
-- Instalador gerado: `desktop/release/JARVIS 2.0 Desktop Setup 2.0.0.exe` (x64), SHA-256 `7D311FE235EA9FF28A42C9BA431E60EF26882F3FAF0488EBFD4D4D2C94058341`. Uma cópia versionada foi colocada em `E:\jarvis-home-assistant\JARVIS-Desktop-installed` para instalação manual, preservando o app em execução.
+- Instalador gerado: `desktop/release/JARVIS 2.0 Desktop Setup 2.0.0.exe` (x64), SHA-256 `75BB3D8C5EE6060105295C72B87D9B520D9125991DDD3A81A86381D472764B87`. Aplicado em `E:\jarvis-home-assistant\JARVIS-Desktop-installed` e aberto para validação.
 
-### Correção do fluxo de dívidas — 2026-12-14
-
-- Pedidos de dívida/cobrança pelo WhatsApp passam a receber uma resposta explícita antes do parser de entradas e saídas.
-- Nenhum valor de dívida é convertido ou enviado como faturamento sem uma rota própria e confirmação.
-- A sessão continua exigindo `ei jarvis` e rejeitando eventos `fromMe` para evitar loops.
-
-### Relatorios encaminhados pelo WhatsApp — 2026-12-16
-
-- A tela de Relatorios agora oferece envio explicito para o ultimo numero inbound do usuario.
-- O webhook reconhece `ei jarvis resumo do dia`, pendencias, status e atividade, gera uma mensagem curta e envia pela mesma instancia permitida.
-- O endpoint exige confirmacao, grava o inbound com o usuario administrador e registra somente telefone mascarado/status; nenhuma credencial ou payload bruto e encaminhado.
-- As mensagens foram revisadas para usar linguagem natural, indicadores visuais, blocos de resumo e próximos passos por tipo de relatório.
-
-### Correção de captura e resposta — 2026-12-14
-
-- Perguntas normais no companion não ficam bloqueadas pela permissão de controle local; comandos explícitos do PC continuam protegidos por consentimento.
-- Falhas `not-allowed`, `service-not-allowed` ou síncronas do reconhecimento de voz resetam a conversa para o estado de ativação.
-- Frontend validado com typecheck, build e 37 testes; a imagem `juninnzx-jarvis-frontend:20261214-voice` foi publicada na VPS e o rollback anterior permanece preservado.
-- A habilitação do microfone no Windows/navegador continua sendo uma ação do usuário; nenhuma política de privacidade do sistema foi alterada automaticamente.
-
-## Sessao persistente do companion Windows — 2026-12-15
-
-- O login do JARVIS Desktop agora restaura a sessão entre reinícios do aplicativo e do Windows usando `safeStorage` do Electron (DPAPI), sem expor o JWT ao sistema de arquivos em texto claro.
-- O renderer acessa o armazenamento apenas pelos handlers IPC `jarvis:session-load`, `jarvis:session-save` e `jarvis:session-clear`, todos protegidos pela validação de origem já existente.
-- Logout, token expirado ou token inválido limpam a sessão protegida. A restauração só ocorre enquanto o `/api/auth/me` confirmar o JWT.
-- Desktop e frontend passaram em typecheck/build e testes; a suíte backend completa continua dependente de `DATABASE_URL` e `JWT_SECRET` locais.
-- O instalador x64 foi gerado em `desktop/release/JARVIS 2.0 Desktop Setup 2.0.0.exe` (111.311.377 bytes; SHA-256 `0561953B5AABBB48CDE1171B125A103D135FA6328F25EB6A6DEDFD506A1BF196`).
-
-
-## Integração ChatGPT financeira — candidata (2026-12-17)
-
-MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de planejamento e diagnóstico independente dos relatórios. Consulte [guia de integração](integrations/chatgpt/README.md). A publicação e a conexão de conta dependem da validação CI e da autorização do usuário. Não há dados financeiros pessoais versionados.
-
-## Scheduler seguro em produção — 2026-12-17
-
-O deploy passou a aceitar a variável operacional `JARVIS_SCHEDULER_ENABLED=true`, mantendo as credenciais existentes e alterando apenas a ativação explícita do scheduler. Rotinas de WhatsApp, shell, envio em massa e Home Assistant sensível continuam bloqueadas.
-
-## Ícone do companion Windows — 2026-12-17
-
-O `BrowserWindow` passou a usar o ICO nativo do JARVIS. Desktop typecheck, build e os cinco testes do companion passaram; o instalador x64 foi recriado com SHA-256 `98f4d7d9d53726b9dccc32faa75f91f08f50b46ce65cb41906c7a746ad2da9d5`.
