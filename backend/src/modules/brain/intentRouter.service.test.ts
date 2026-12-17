@@ -10,5 +10,10 @@ describe("IntentRouterService", () => {
     expect(intentRouterService.classify("O sistema está online?").intent).toBe("system.status");
     expect(intentRouterService.classify("Meu servidor ficou fora do ar").intent).toBe("system.status");
   });
+
+  it("classifica perguntas de perfil como memoria pessoal", () => {
+    expect(intentRouterService.classify("Quem sou eu para o JARVIS?").intent).toBe("memory.query");
+    expect(intentRouterService.classify("Me descreva com base no que você sabe").intent).toBe("memory.query");
+  });
 });
 
