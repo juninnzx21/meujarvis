@@ -70,6 +70,8 @@ Perguntas de perfil amplo são tratadas pelo `ContextBuilderService` como consul
 
 O `desktopCommandService` aplica uma segunda barreira no frontend: perguntas normais não são entregues ao parser local. Intenções de tarefas e financeiro seguem para o Brain e recebem resposta formatada mesmo quando OpenAI/Gemini estão ausentes; apenas comandos com alvo explícito no computador são encaminhados ao companion.
 
+O roteador também diferencia `daily.summary`, consulta de tarefas de hoje, `finance.statement.import` e consulta de status do Home Assistant. Cada uma usa apenas as ferramentas internas necessárias e o fallback local apresenta uma resposta própria para o domínio.
+
 ## Voz
 
 A pagina Voz usa Web Speech API quando disponivel, envia transcricao para `POST /api/voice/process`, le resposta com `SpeechSynthesis`, mostra historico e aviso de privacidade. Cada turno é persistido e reutiliza a conversa autorizada do usuário. A opcao visivel de conversa com consentimento reativa o microfone depois da resposta falada; sem essa opcao, cada captura exige clique. Wake word "Ei Jarvis" fica apenas planejada.
