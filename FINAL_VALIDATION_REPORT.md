@@ -19,6 +19,15 @@ Resultado: **CORRIGIDO NO CÓDIGO; NÃO PUBLICADO AINDA**.
 - A resposta distingue base interna do JARVIS de conversas externas do ChatGPT e não inventa informações ausentes.
 - O fluxo continua redigindo segredos e sem executar ações sensíveis.
 
+## Brain - tarefas, financeiro e companion - 2026-12-17
+
+Resultado: **CORRIGIDO NO CÓDIGO; NÃO PUBLICADO AINDA**.
+
+- Backend: typecheck e 7 testes do Brain aprovados.
+- Frontend: typecheck, build e 2 testes de roteamento local aprovados; permanece apenas o aviso conhecido de bundle acima de 500 kB.
+- Perguntas comuns não são mais interceptadas pelo companion Desktop.
+- A produção ainda precisa do merge/deploy para refletir esta correção.
+
 ## Escopo por usuario para comandos Home Assistant - publicacao 2026-12-13
 
 Resultado: **PUBLICADO E VALIDADO COM RESSALVAS OPERACIONAIS**.
