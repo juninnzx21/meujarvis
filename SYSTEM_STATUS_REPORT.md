@@ -30,6 +30,15 @@ Status: **CORRIGIDO LOCALMENTE; publicação pendente de merge/deploy**.
 - O fallback local formata tarefas, saldos e pendências sem despejar JSON bruto de health ou ferramentas.
 - O companion Desktop só recebe frases que tenham um alvo local explícito, como arquivo, pasta, aplicativo ou jogo.
 
+## Brain - atalhos Mobile e status por domínio - 2026-12-17
+
+Status: **CORRIGIDO LOCALMENTE; publicação pendente de merge/deploy**.
+
+- “quais tarefas tenho hoje?” agora lista tarefas do dia.
+- “gerar resumo do dia” consulta sistema, scheduler, tarefas e financeiro em uma única resposta resumida.
+- “status da casa” consulta Home Assistant sem confundir com a saúde da VPS.
+- “quero importar um extrato do Inter” orienta o fluxo de importação e revisão, sem despejar valores técnicos.
+
 ## Escopo por usuario para comandos Home Assistant - 2026-12-13
 
 Status: **PUBLICADO NA VPS E VALIDADO COM RESSALVAS**.
