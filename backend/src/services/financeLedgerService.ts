@@ -184,9 +184,13 @@ export const financeLedgerService = {
   },
 
   async createTransaction(userId: string, input: NativeTransactionInput) {
+    const account = await prisma.bankAccount.findFirst({ where: { id: input.bankAccountId, userId } });
+    if (!account) throw Object.assign(new Error("Conta financeira nao encontrada."), { statusCode: 404 });
+    if (input.categoryId && !await prisma.financialCategory.findFirst({ where: { id: input.categoryId, userId } })) throw Object.assign(new Error("Categoria financeira nao encontrada."), { statusCode: 404 });
     const amount = decimal(input.amount).abs();
     const direction = input.direction ?? (input.type === "income" ? "in" : "out");
     const date = input.date ? new Date(input.date) : new Date();
+    if (Number.isNaN(date.getTime())) throw Object.assign(new Error("Data invalida."), { statusCode: 400 });
     const duplicate = await this.detectDuplicate(userId, input.bankAccountId, date, amount, input.originalDescription ?? input.description, input.transactionExternalId);
     const status = duplicate ? "duplicate" : input.status ?? "confirmed";
     const transaction = await prisma.$transaction(async (tx) => {
@@ -212,10 +216,7 @@ export const financeLedgerService = {
         }
       });
       if (status === "confirmed") {
-        const account = await tx.bankAccount.findUniqueOrThrow({ where: { id: input.bankAccountId } });
-        const current = decimal(account.currentBalance);
-        const next = direction === "in" ? current.plus(amount) : current.minus(amount);
-        await tx.bankAccount.update({ where: { id: input.bankAccountId }, data: { currentBalance: next } });
+        await tx.bankAccount.update({ where: { id: input.bankAccountId }, data: { currentBalance: direction === "in" ? { increment: amount } : { decrement: amount } } });
       }
       return created;
     });
