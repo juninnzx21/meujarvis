@@ -8,7 +8,7 @@ const officialBaseUrl = "https://jarvis.juninnzxtec.com.br";
 const installerPath = "/downloads/JARVIS-Desktop-Setup-x64.exe";
 const checksumPath = `${installerPath}.sha256.txt`;
 const mobileInstallUrl = `${officialBaseUrl}/install`;
-const installerSha256 = "7d311fe235ea9ff28a42c9ba431e60ef26882f3faf0488ebfd4d4d2c94058341";
+const installerSha256 = "98f4d7d9d53726b9dccc32faa75f91f08f50b46ce65cb41906c7a746ad2da9d5";
 
 export function DownloadsCenterPage() {
   const [qrDataUrl, setQrDataUrl] = useState("");

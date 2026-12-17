@@ -652,3 +652,7 @@ MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de plane
 ## Scheduler seguro em produção — 2026-12-17
 
 O script de deploy agora permite ligar o scheduler somente quando a operação define `JARVIS_SCHEDULER_ENABLED=true`. A ativação mantém as barreiras contra WhatsApp, shell, envio em massa e ações sensíveis do Home Assistant.
+
+## Ícone do companion Windows — 2026-12-17
+
+O companion agora define o ICO nativo também na janela principal, corrigindo o ícone genérico exibido na barra de tarefas/Alt+Tab. `desktop/npm run validate` passou (typecheck, build e cinco testes) e `npm run dist:win` gerou o instalador x64 com SHA-256 `98f4d7d9d53726b9dccc32faa75f91f08f50b46ce65cb41906c7a746ad2da9d5`.

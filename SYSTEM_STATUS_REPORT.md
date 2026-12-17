@@ -599,3 +599,7 @@ MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de plane
 ## Scheduler seguro em produção — 2026-12-17
 
 O deploy passou a aceitar a variável operacional `JARVIS_SCHEDULER_ENABLED=true`, mantendo as credenciais existentes e alterando apenas a ativação explícita do scheduler. Rotinas de WhatsApp, shell, envio em massa e Home Assistant sensível continuam bloqueadas.
+
+## Ícone do companion Windows — 2026-12-17
+
+O `BrowserWindow` passou a usar o ICO nativo do JARVIS. Desktop typecheck, build e os cinco testes do companion passaram; o instalador x64 foi recriado com SHA-256 `98f4d7d9d53726b9dccc32faa75f91f08f50b46ce65cb41906c7a746ad2da9d5`.

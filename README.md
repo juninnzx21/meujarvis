@@ -542,3 +542,7 @@ O MCP também expõe preparação de lembretes e confirmação interna de pagame
 ### Operação segura do scheduler — 2026-12-17
 
 O deploy da VPS aceita `JARVIS_SCHEDULER_ENABLED=true` para ligar explicitamente o scheduler depois de revisar as rotinas. Mesmo ativo, ele executa apenas relatórios seguros: WhatsApp, shell, envio em massa e ações sensíveis do Home Assistant continuam bloqueados e exigem confirmação no painel.
+
+### Ícone nativo do JARVIS Desktop — 2026-12-17
+
+O `BrowserWindow` do companion Windows agora recebe explicitamente `desktop/assets/jarvis.ico`. Isso mantém o mesmo ícone no instalador, tray, barra de tarefas e Alt+Tab; o instalador precisa ser atualizado no computador para aplicar a correção.

@@ -363,6 +363,9 @@ function createWindow() {
   windowRef = new BrowserWindow({
     width: 880, height: 760, minWidth: 380, minHeight: 540, show: false,
     title: "JARVIS 2.0 Desktop", backgroundColor: "#050816", autoHideMenuBar: true,
+    // Explicitly set the native window icon so Windows uses the JARVIS logo
+    // in the taskbar and Alt+Tab, not Electron's generic document icon.
+    icon: path.resolve(__dirname, "../assets/jarvis.ico"),
     // O preload usa apenas contextBridge/ipcRenderer e valida a origem em cada
     // handler. Mantemos isolamento de contexto e Node desativado na página,
     // mas deixamos o próprio preload fora do sandbox para funcionar também

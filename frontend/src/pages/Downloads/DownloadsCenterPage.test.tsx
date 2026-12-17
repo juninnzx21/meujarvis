@@ -15,7 +15,7 @@ describe("DownloadsCenterPage", () => {
     render(<MemoryRouter><DownloadsCenterPage /></MemoryRouter>);
     expect(screen.getByRole("link", { name: /baixar instalador/i })).toHaveAttribute("href", "/downloads/JARVIS-Desktop-Setup-x64.exe");
     expect(screen.getByText(/não assinada/i)).toBeInTheDocument();
-    expect(screen.getByText("7d311fe235ea9ff28a42c9ba431e60ef26882f3faf0488ebfd4d4d2c94058341")).toBeInTheDocument();
+    expect(screen.getByText("98f4d7d9d53726b9dccc32faa75f91f08f50b46ce65cb41906c7a746ad2da9d5")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("img", { name: /qr code da página oficial/i })).toHaveAttribute("src", "data:image/png;base64,verified-qr"));
   });
 
