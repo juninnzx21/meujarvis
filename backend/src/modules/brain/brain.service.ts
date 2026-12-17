@@ -21,9 +21,29 @@ function normalizeMode(mode?: string): BrainMode {
 
 function compactContext(context: Awaited<ReturnType<typeof contextBuilderService.build>>) {
   return context.sources
-    .slice(0, 10)
+    .slice(0, 16)
     .map((item) => `[${item.type}] ${item.title}: ${item.excerpt}`)
     .join("\n");
+}
+
+function profileSourceLines(input: {
+  context: Awaited<ReturnType<typeof contextBuilderService.build>>;
+  tools: BrainToolResult[];
+}) {
+  const profileTool = input.tools.find((tool) => tool.tool === "listPersonalProfile");
+  const toolItems = Array.isArray(profileTool?.data) ? profileTool.data : [];
+  const profileItems = toolItems.length ? toolItems : input.context.memories;
+  const seen = new Set<string>();
+  const lines = profileItems.flatMap((item) => {
+    const record = item as { title?: unknown; content?: unknown; excerpt?: unknown };
+    const title = String(record.title ?? "").trim();
+    const content = String(record.content ?? record.excerpt ?? "").replace(/\s+/g, " ").trim();
+    const key = `${title}|${content}`.toLowerCase();
+    if (!title || !content || seen.has(key)) return [];
+    seen.add(key);
+    return [`- ${title}: ${content}`];
+  });
+  return lines;
 }
 
 function localFallback(input: {
@@ -47,7 +67,15 @@ function localFallback(input: {
     return `Status do sistema: ${JSON.stringify(redactSensitive(status))}`;
   }
   if (intent === "memory.query") {
-    return sourceLines ? `Com base nas suas memorias, encontrei:\n${sourceLines}` : "Ainda nao encontrei memorias suficientes sobre isso.";
+    const profileLines = profileSourceLines({ context: input.context, tools: input.tools }).slice(0, 16);
+    if (!profileLines.length) return "Ainda não encontrei memórias suficientes sobre isso. O JARVIS só consegue usar informações que foram salvas no perfil, documentos ou histórico dele.";
+    return [
+      "Com base no perfil e nas memórias salvas do JARVIS, este é um resumo mais completo sobre você:",
+      ...profileLines,
+      "",
+      "Essas informações vêm apenas da base interna do JARVIS; ele não tem acesso automático a todas as suas conversas do ChatGPT. O que não estiver salvo aqui precisa ser informado ou importado.",
+      "Se alguma informação estiver desatualizada, diga ‘corrija isso’ e informe o valor correto."
+    ].join("\n");
   }
   if (intent.startsWith("finance.")) {
     return `No financeiro, encontrei este resumo seguro:\n${input.tools.map((tool) => `- ${tool.tool}: ${tool.message || JSON.stringify(redactSensitive(tool.data)).slice(0, 500)}`).join("\n") || "Sem dados financeiros suficientes."}\n\nImportacoes OFX/CSV continuam exigindo revisao antes de qualquer gravacao final.`;
@@ -174,7 +202,7 @@ export class BrainService {
       };
     }
 
-    const context = await contextBuilderService.build(input.userId, message, mode);
+    const context = await contextBuilderService.build(input.userId, message, mode, classification.intent);
     const plannedTools = input.allowTools === false ? [] : knowledgePlannerService.toolsFor(classification.intent, mode);
     const usedTools: BrainToolResult[] = [];
     for (const tool of plannedTools) {
