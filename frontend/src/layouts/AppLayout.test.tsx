@@ -30,6 +30,7 @@ describe("AppLayout download navigation", () => {
     markInstalledVersion("2.0.0");
     render(<MemoryRouter><AppLayout /></MemoryRouter>);
     await waitFor(() => expect(screen.queryByRole("link", { name: "Central de Downloads" })).not.toBeInTheDocument());
+    expect(screen.queryByRole("link", { name: "Instalar JARVIS" })).not.toBeInTheDocument();
   });
 
   it("mantém a Central de Downloads quando existe uma versão nova", async () => {
@@ -40,5 +41,6 @@ describe("AppLayout download navigation", () => {
     });
     render(<MemoryRouter><AppLayout /></MemoryRouter>);
     expect(await screen.findByRole("link", { name: "Central de Downloads" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Instalar JARVIS" })).toBeInTheDocument();
   });
 });

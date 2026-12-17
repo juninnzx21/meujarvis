@@ -85,7 +85,7 @@ export function AppLayout() {
     const timer = window.setInterval(() => void refresh(true), 30_000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
-  const showDownloads = releaseStatus === null || !releaseStatus.installed || releaseStatus.updateAvailable;
+  const showInstallLinks = releaseStatus === null || !releaseStatus.installed || releaseStatus.updateAvailable;
   return (
     <div className="min-h-screen pb-20 lg:flex lg:pb-0">
       <aside className={`${open ? "block" : "hidden"} fixed inset-y-0 left-0 z-40 w-72 overflow-y-auto border-r border-white/10 bg-slate-950/95 p-5 lg:static lg:block`}>
@@ -97,7 +97,7 @@ export function AppLayout() {
           </div>
         </div>
         <nav className="space-y-1">
-          {items.filter(({ to }) => to !== "/downloads" || showDownloads).map(({ to, label, icon: Icon }) => (
+          {items.filter(({ to }) => !["/install", "/downloads"].includes(to) || showInstallLinks).map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} onClick={() => setOpen(false)} className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${isActive ? "bg-cyan-400/15 text-cyan-100" : "text-slate-300 hover:bg-white/5"}`}>
               <Icon size={18} /> {label}
               {to === "/notifications" && unreadCount > 0 && <span className="ml-auto rounded-full bg-cyan-400 px-2 py-0.5 text-xs font-black text-slate-950">{unreadCount}</span>}
