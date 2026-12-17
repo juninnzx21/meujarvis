@@ -66,15 +66,21 @@ if [[ -n "${JARVIS_SCHEDULER_ENABLED:-}" ]]; then
   printf 'SCHEDULER_ENABLED=%s\n' "$JARVIS_SCHEDULER_ENABLED" >> "$ENV_FILE"
 fi
 
+clear_non_live_db_clients() {
+  # The live backend is pinned to .3 on the staging network. Other clients
+  # belong to one-shot migrations or retired containers; retry briefly because
+  # Prisma's child engine can close its socket a moment after the command exits.
+  for _ in 1 2 3 4; do
+    docker exec "$PG" psql -U postgres -d jarvis_staging -v ON_ERROR_STOP=1 -c \
+      "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'jarvis_staging' and client_addr is not null and client_addr <> '172.28.44.3'::inet" \
+      >/dev/null 2>&1 || true
+    sleep 2
+  done
+}
+
 log "applying database migrations"
 docker run --rm --env-file "$ENV_FILE" --network "$NETWORK" "juninnzx-jarvis-backend:$COMMIT" npx prisma migrate deploy >/dev/null
-# Prisma's one-shot migration process can leave its short-lived pool visible
-# to PostgreSQL briefly after the container exits. The staging database is
-# owned by the live backend at the fixed .3 address; clear only other clients
-# so a deploy cannot consume the backend pool and block authentication.
-docker exec "$PG" psql -U postgres -d jarvis_staging -v ON_ERROR_STOP=1 -c \
-  "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'jarvis_staging' and client_addr is not null and client_addr <> '172.28.44.3'::inet" \
-  >/dev/null
+clear_non_live_db_clients
 
 NEXT_BACKEND="${BACKEND}-next"
 NEXT_FRONTEND="${FRONTEND}-next"
@@ -157,6 +163,10 @@ if [[ "$healthy" != 1 ]]; then
   rollback
   die "post-swap backend health failed"
 fi
+
+# Run the cleanup once more after the new backend is healthy. This catches any
+# delayed Prisma migration sockets that appeared while the containers swapped.
+clear_non_live_db_clients
 
 # The previous containers are stopped and detached before the swap. Remove
 # those exact, rollback-only containers after the new pair passes its health
