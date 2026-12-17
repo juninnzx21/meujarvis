@@ -72,6 +72,39 @@ function formatSystemStatus(value: unknown) {
   ].join("\n");
 }
 
+function formatHomeStatus(tools: BrainToolResult[]) {
+  const value = tools.find((tool) => tool.tool === "getHomeStatus")?.data as { configured?: boolean; status?: string; urlConfigured?: boolean; tokenConfigured?: boolean } | undefined;
+  if (!value) return "Não consegui consultar a Casa Inteligente agora.";
+  if (!value.configured) return "Home Assistant ainda não está vinculado a esta conta. Nenhum dispositivo foi acionado.";
+  return [
+    "Status da Casa Inteligente:",
+    "- Home Assistant: configurado",
+    `- URL: ${value.urlConfigured ? "configurada" : "ausente"}`,
+    `- Token: ${value.tokenConfigured ? "configurado" : "ausente"}`,
+    "- Ações sensíveis continuam exigindo confirmação explícita."
+  ].join("\n");
+}
+
+function localDailySummary(tools: BrainToolResult[]) {
+  const system = tools.find((tool) => tool.tool === "getSystemStatus")?.data as Record<string, unknown> | undefined;
+  const tasks = tools.find((tool) => tool.tool === "listTodayTasks")?.data;
+  const finance = tools.find((tool) => tool.tool === "summarizeFinance")?.data as { accounts?: Array<{ currentBalance?: unknown }>; pendingImports?: number; pendingRows?: number } | undefined;
+  const taskItems = Array.isArray(tasks) ? tasks as Array<{ title?: string; priority?: string }> : [];
+  const accounts = Array.isArray(finance?.accounts) ? finance.accounts : [];
+  const balance = accounts.reduce((sum, account) => sum + (Number(account.currentBalance) || 0), 0);
+  return [
+    "Resumo do dia:",
+    `- Sistema: ${system?.app === "ok" && system?.database === "ok" ? "operacional" : "verificar"}`,
+    `- Scheduler: ${(system?.scheduler && typeof system.scheduler === "object" && (system.scheduler as Record<string, unknown>).running === true) ? "ativo" : "verificar"}`,
+    `- Tarefas para hoje: ${taskItems.length}`,
+    ...taskItems.slice(0, 5).map((task) => `  • ${task.title || "Sem título"}${task.priority ? ` (${task.priority})` : ""}`),
+    `- Saldo estimado das contas: ${money(balance)}`,
+    `- Importações financeiras pendentes: ${Number(finance?.pendingImports ?? 0)} (linhas: ${Number(finance?.pendingRows ?? 0)})`,
+    "",
+    "Este resumo é somente informativo; nenhuma ação foi executada."
+  ].join("\n");
+}
+
 function money(value: unknown) {
   const amount = Number(value);
   return Number.isFinite(amount)
@@ -134,6 +167,12 @@ function localFallback(input: {
     const status = input.tools.find((tool) => tool.tool === "getSystemStatus")?.data;
     return formatSystemStatus(redactSensitive(status));
   }
+  if (intent === "home.action" && /status|casa|dispositivo|home assistant/i.test(normalizedMessage)) {
+    return formatHomeStatus(input.tools);
+  }
+  if (intent === "daily.summary") {
+    return localDailySummary(input.tools);
+  }
   if (intent === "memory.query") {
     const profileLines = profileSourceLines({ context: input.context, tools: input.tools }).slice(0, 16);
     if (!profileLines.length) return "Ainda não encontrei memórias suficientes sobre isso. O JARVIS só consegue usar informações que foram salvas no perfil, documentos ou histórico dele.";
@@ -146,6 +185,9 @@ function localFallback(input: {
     ].join("\n");
   }
   if (intent.startsWith("finance.")) {
+    if (intent === "finance.statement.import") {
+      return "Para importar o extrato do Inter, envie o arquivo OFX, CSV ou PDF na área Financeiro > Importar extrato. O JARVIS fará a prévia, detectará duplicidades e aguardará sua revisão antes de criar qualquer lançamento.";
+    }
     return localFinanceSummary(input.tools);
   }
   if (intent.startsWith("task.")) {
