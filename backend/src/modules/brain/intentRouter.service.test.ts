@@ -16,5 +16,10 @@ describe("IntentRouterService", () => {
     expect(intentRouterService.classify("Me descreva com base no que você sabe").intent).toBe("memory.query");
     expect(intentRouterService.classify("O que sabe sobre min JARVIS?").intent).toBe("memory.query");
   });
+
+  it("separa lista de tarefas e situação financeira do controle do PC", () => {
+    expect(intentRouterService.classify("liste minhas tarefas").intent).toBe("task.query");
+    expect(intentRouterService.classify("Ei Jarvis, qual minha situação financeira?").intent).toBe("finance.query");
+  });
 });
 
