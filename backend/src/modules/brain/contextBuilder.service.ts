@@ -1,7 +1,7 @@
 import { prisma } from "../../prisma/client.js";
 import { findRelevantMemories } from "../../services/memorySearchService.js";
 import { redactSensitive } from "../../utils/redact.js";
-import type { BrainContext, BrainMode, BrainSourceItem } from "./brain.types.js";
+import type { BrainContext, BrainIntent, BrainMode, BrainSourceItem } from "./brain.types.js";
 import { toolRegistryService } from "./toolRegistry.service.js";
 
 function excerpt(value: unknown, max = 420) {
@@ -16,11 +16,17 @@ function source(type: BrainSourceItem["type"], title: string, value: unknown, id
 }
 
 export class ContextBuilderService {
-  async build(userId: string, message: string, mode: BrainMode): Promise<BrainContext> {
-    const memoryLimit = mode === "deep" ? 10 : mode === "quick" ? 3 : 6;
+  async build(userId: string, message: string, mode: BrainMode, intent?: BrainIntent): Promise<BrainContext> {
+    const normalizedMessage = message.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const broadPersonalQuery = intent === "memory.query" && /o que voce sabe sobre mim|quem sou eu|me descreva|meu perfil|meus projetos|minha stack|minhas prioridades|minhas preferencias|o que tem salvo sobre mim/.test(normalizedMessage);
+    const memoryLimit = broadPersonalQuery
+      ? mode === "deep" ? 24 : mode === "quick" ? 8 : 16
+      : mode === "deep" ? 10 : mode === "quick" ? 3 : 6;
     const docLimit = mode === "deep" ? 8 : mode === "quick" ? 2 : 4;
     const [matchedMemories, documents, recentTasks, pendingImports, recentFeedback] = await Promise.all([
-      findRelevantMemories(userId, message, memoryLimit),
+      broadPersonalQuery
+        ? prisma.memory.findMany({ where: { userId }, orderBy: [{ importance: "desc" }, { updatedAt: "desc" }], take: memoryLimit })
+        : findRelevantMemories(userId, message, memoryLimit),
       prisma.documentChunk.findMany({
         where: {
           document: { userId },
@@ -47,7 +53,7 @@ export class ContextBuilderService {
     const feedbackSources = recentFeedback.map((item) => source("feedback", item.message, item.metadata, item.id));
 
     const systemSources: BrainSourceItem[] = [];
-    if (mode !== "quick") {
+    if (mode !== "quick" && intent !== "memory.query") {
       const health = await toolRegistryService.run(userId, "getSystemStatus", { message });
       systemSources.push(source("system", "Status do sistema", health.data ?? health.message));
     }
@@ -58,7 +64,10 @@ export class ContextBuilderService {
       integrations.push(source("integration", "Status das integracoes", integration.data ?? integration.message));
     }
 
-    const sources = [...memorySources, ...documentSources, ...systemSources, ...taskSources, ...financeSources, ...integrations, ...feedbackSources].slice(0, mode === "deep" ? 24 : 14);
+    const sources = (intent === "memory.query"
+      ? [...memorySources, ...feedbackSources]
+      : [...memorySources, ...documentSources, ...systemSources, ...taskSources, ...financeSources, ...integrations, ...feedbackSources]
+    ).slice(0, mode === "deep" || broadPersonalQuery ? 24 : 14);
     return { memories: memorySources, documents: documentSources, system: systemSources, tasks: taskSources, finance: financeSources, integrations, feedback: feedbackSources, sources };
   }
 }
