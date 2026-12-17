@@ -13,7 +13,9 @@ O modulo financeiro nativo transforma o JARVIS em um assistente financeiro pesso
 - Importacao de extratos: upload seguro de CSV/OFX/TXT, salvamento temporario fora do Git e parser local.
 - Revisao obrigatoria: nenhuma linha de extrato e importada sem aprovacao.
 - Duplicidade: detecta lancamentos por conta, data, valor, descricao e id externo quando disponivel.
-- Relatorios: saldo por conta, entradas/saidas do mes, resultado estimado, categorias e fluxo de caixa.
+- Relatorios: saldo por conta, entradas/saidas operacionais do mes, resultado estimado, categorias e fluxo de caixa.
+- Resultado operacional: transferencias, movimentos entre contas proprias, investimentos, emprestimos e financiamentos ficam fora do lucro; continuam no saldo e no fluxo de caixa.
+- Isolamento por usuario: toda conta bancaria e categoria informada em um lancamento e validada contra o usuario autenticado.
 - Planejamento financeiro: obrigacoes/dívidas e snapshots importados de conversas ficam separados do livro-caixa confirmado.
 - Logs redigidos: logs gravam metadados resumidos, sem extrato completo.
 

@@ -41,6 +41,8 @@ let notificationId = "";
 let userId = "";
 let financeAccountId = "";
 let financeCategoryId = "";
+let foreignUserId = "";
+let foreignAccountId = "";
 let statementImportId = "";
 const schedulerTaskIds: string[] = [];
 
@@ -111,6 +113,12 @@ describe("JARVIS Home AI API", () => {
     }
     if (financeCategoryId) {
       await prisma.financialCategory.deleteMany({ where: { id: financeCategoryId } });
+    }
+    if (foreignAccountId) {
+      await prisma.bankAccount.deleteMany({ where: { id: foreignAccountId } });
+    }
+    if (foreignUserId) {
+      await prisma.user.delete({ where: { id: foreignUserId } });
     }
     await prisma.assistantDraftAction.deleteMany({ where: { userId } });
     await prisma.homeAssistantDevice.deleteMany({ where: { userId } });
@@ -955,11 +963,48 @@ describe("JARVIS Home AI API", () => {
       .send({ bankAccountId: financeAccountId, type: "expense", direction: "out", amount: 20, description: "Teste automatizado financeiro nativo saida servidor", date: new Date().toISOString() })
       .expect(201);
 
+    await request(app)
+      .post("/api/finance/transactions")
+      .set(auth())
+      .send({ bankAccountId: financeAccountId, type: "transfer", direction: "in", amount: 80, description: "Transferencia entre contas proprias", date: new Date().toISOString() })
+      .expect(201);
+
+    await request(app)
+      .post("/api/finance/transactions")
+      .set(auth())
+      .send({ bankAccountId: financeAccountId, type: "income", direction: "in", amount: 200, description: "Emprestimo pessoal recebido", date: new Date().toISOString() })
+      .expect(201);
+
     const updated = await prisma.bankAccount.findUniqueOrThrow({ where: { id: financeAccountId } });
-    expect(Number(updated.currentBalance)).toBe(200);
+    expect(Number(updated.currentBalance)).toBe(480);
 
     const report = await request(app).get("/api/finance/reports/summary").set(auth()).expect(200);
     expect(Number(report.body.totalBalance)).toBeGreaterThanOrEqual(200);
+    expect(Number(report.body.monthIncome)).toBe(120);
+    expect(Number(report.body.monthExpenses)).toBe(20);
+    expect(Number(report.body.estimatedProfit)).toBe(100);
+    expect(report.body.excludedFromProfit).toBe(2);
+  });
+
+  it("rejects a financial transaction that references another user's account", async () => {
+    const foreignUser = await prisma.user.create({
+      data: { name: "Usuario financeiro isolado", email: `finance-owner-${Date.now()}@test.local`, passwordHash: "unused-test-hash" }
+    });
+    foreignUserId = foreignUser.id;
+    const foreignAccount = await prisma.bankAccount.create({
+      data: { userId: foreignUser.id, bankName: "Banco de teste", accountName: "Conta privada de teste" }
+    });
+    foreignAccountId = foreignAccount.id;
+
+    await request(app)
+      .post("/api/finance/transactions")
+      .set(auth())
+      .send({ bankAccountId: foreignAccount.id, type: "income", direction: "in", amount: 10, description: "Tentativa de acesso cruzado", date: new Date().toISOString() })
+      .expect(404)
+      .expect((res) => expect(res.body.message).toContain("Conta financeira"));
+
+    const count = await prisma.financialTransaction.count({ where: { bankAccountId: foreignAccount.id } });
+    expect(count).toBe(0);
   });
 
   it("parses Banco Inter OFX and CSV metadata with 2221 transactions", () => {
