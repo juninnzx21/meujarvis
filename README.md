@@ -538,3 +538,7 @@ Perguntas comuns digitadas ou faladas seguem para o Brain mesmo quando a permiss
 MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de planejamento e diagnóstico independente dos relatórios. Consulte [guia de integração](integrations/chatgpt/README.md). A publicação e a conexão de conta dependem da validação CI e da autorização do usuário. Não há dados financeiros pessoais versionados.
 
 O MCP também expõe preparação de lembretes e confirmação interna de pagamentos (`finance_prepare_payment_reminder` e `finance_confirm_payment`). Esses comandos não enviam WhatsApp automaticamente; qualquer envio passa pelo painel e exige confirmação explícita.
+
+### Operação segura do scheduler — 2026-12-17
+
+O deploy da VPS aceita `JARVIS_SCHEDULER_ENABLED=true` para ligar explicitamente o scheduler depois de revisar as rotinas. Mesmo ativo, ele executa apenas relatórios seguros: WhatsApp, shell, envio em massa e ações sensíveis do Home Assistant continuam bloqueados e exigem confirmação no painel.

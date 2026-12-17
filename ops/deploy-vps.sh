@@ -57,6 +57,14 @@ cleanup() { rm -f "$ENV_FILE"; }
 trap cleanup EXIT
 chmod 600 "$ENV_FILE"
 docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$BACKEND" > "$ENV_FILE"
+# Keep the live container's secrets and integration settings, while allowing
+# the operator to explicitly turn on the safe scheduler for this deployment.
+# The scheduler itself still blocks WhatsApp, shell, mass messaging and
+# sensitive Home Assistant actions.
+if [[ -n "${JARVIS_SCHEDULER_ENABLED:-}" ]]; then
+  sed -i '/^SCHEDULER_ENABLED=/d' "$ENV_FILE"
+  printf 'SCHEDULER_ENABLED=%s\n' "$JARVIS_SCHEDULER_ENABLED" >> "$ENV_FILE"
+fi
 
 log "applying database migrations"
 docker run --rm --env-file "$ENV_FILE" --network "$NETWORK" "juninnzx-jarvis-backend:$COMMIT" npx prisma migrate deploy >/dev/null

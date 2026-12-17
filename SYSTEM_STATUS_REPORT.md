@@ -595,3 +595,7 @@ O instalador x64 foi reconstruído e instalado em `E:\jarvis-home-assistant\JARV
 ## Integração ChatGPT financeira — candidata (2026-12-17)
 
 MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de planejamento e diagnóstico independente dos relatórios. Consulte [guia de integração](integrations/chatgpt/README.md). A publicação e a conexão de conta dependem da validação CI e da autorização do usuário. Não há dados financeiros pessoais versionados.
+
+## Scheduler seguro em produção — 2026-12-17
+
+O deploy passou a aceitar a variável operacional `JARVIS_SCHEDULER_ENABLED=true`, mantendo as credenciais existentes e alterando apenas a ativação explícita do scheduler. Rotinas de WhatsApp, shell, envio em massa e Home Assistant sensível continuam bloqueadas.

@@ -648,3 +648,7 @@ O frontend também passou a oferecer um diagnóstico agregado sem envio real de 
 ## Integração ChatGPT financeira — candidata (2026-12-17)
 
 MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de planejamento e diagnóstico independente dos relatórios. Consulte [guia de integração](integrations/chatgpt/README.md). A publicação e a conexão de conta dependem da validação CI e da autorização do usuário. Não há dados financeiros pessoais versionados.
+
+## Scheduler seguro em produção — 2026-12-17
+
+O script de deploy agora permite ligar o scheduler somente quando a operação define `JARVIS_SCHEDULER_ENABLED=true`. A ativação mantém as barreiras contra WhatsApp, shell, envio em massa e ações sensíveis do Home Assistant.
