@@ -68,6 +68,13 @@ fi
 
 log "applying database migrations"
 docker run --rm --env-file "$ENV_FILE" --network "$NETWORK" "juninnzx-jarvis-backend:$COMMIT" npx prisma migrate deploy >/dev/null
+# Prisma's one-shot migration process can leave its short-lived pool visible
+# to PostgreSQL briefly after the container exits. The staging database is
+# owned by the live backend at the fixed .3 address; clear only other clients
+# so a deploy cannot consume the backend pool and block authentication.
+docker exec "$PG" psql -U postgres -d jarvis_staging -v ON_ERROR_STOP=1 -c \
+  "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'jarvis_staging' and client_addr is not null and client_addr <> '172.28.44.3'::inet" \
+  >/dev/null
 
 NEXT_BACKEND="${BACKEND}-next"
 NEXT_FRONTEND="${FRONTEND}-next"
