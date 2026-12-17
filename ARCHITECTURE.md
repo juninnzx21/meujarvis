@@ -68,6 +68,8 @@ O health full expoe somente status operacional e modelo, nunca a chave.
 
 Perguntas de perfil amplo são tratadas pelo `ContextBuilderService` como consultas de memória pessoal. Nesse caso, ele prioriza as memórias de maior importância, não mistura o health antigo da aplicação ao perfil e o fallback local sintetiza títulos e conteúdos sem depender de um provedor externo. O Brain informa explicitamente que conversas do ChatGPT só entram no contexto se tiverem sido salvas/importadas na conta.
 
+O `desktopCommandService` aplica uma segunda barreira no frontend: perguntas normais não são entregues ao parser local. Intenções de tarefas e financeiro seguem para o Brain e recebem resposta formatada mesmo quando OpenAI/Gemini estão ausentes; apenas comandos com alvo explícito no computador são encaminhados ao companion.
+
 ## Voz
 
 A pagina Voz usa Web Speech API quando disponivel, envia transcricao para `POST /api/voice/process`, le resposta com `SpeechSynthesis`, mostra historico e aviso de privacidade. Cada turno é persistido e reutiliza a conversa autorizada do usuário. A opcao visivel de conversa com consentimento reativa o microfone depois da resposta falada; sem essa opcao, cada captura exige clique. Wake word "Ei Jarvis" fica apenas planejada.
