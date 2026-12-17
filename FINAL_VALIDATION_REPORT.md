@@ -28,6 +28,14 @@ Resultado: **CORRIGIDO NO CÓDIGO; NÃO PUBLICADO AINDA**.
 - Perguntas comuns não são mais interceptadas pelo companion Desktop.
 - A produção ainda precisa do merge/deploy para refletir esta correção.
 
+## Brain - atalhos Mobile e respostas por domínio - 2026-12-17
+
+Resultado: **CORRIGIDO NO CÓDIGO; NÃO PUBLICADO AINDA**.
+
+- Foram adicionadas intenções para resumo diário, tarefas de hoje, status da casa e importação de extrato.
+- O typecheck e os testes direcionados do Brain continuam aprovados.
+- Nenhuma ação sensível é executada por esses atalhos sem confirmação.
+
 ## Escopo por usuario para comandos Home Assistant - publicacao 2026-12-13
 
 Resultado: **PUBLICADO E VALIDADO COM RESSALVAS OPERACIONAIS**.
