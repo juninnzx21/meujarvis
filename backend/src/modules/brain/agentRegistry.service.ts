@@ -120,6 +120,7 @@ export function getBrainAgent(name: BrainAgentName) {
 }
 
 export function agentForIntent(intent: BrainIntent): BrainAgentName {
+  if (intent === "daily.summary") return "GeneralAssistantAgent";
   if (intent.startsWith("finance.")) return "FinanceAgent";
   if (intent.startsWith("memory.")) return "PersonalMemoryAgent";
   if (intent.startsWith("document.")) return "DocumentsAgent";
