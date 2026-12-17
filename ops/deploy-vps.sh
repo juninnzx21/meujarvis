@@ -110,6 +110,10 @@ done
 [[ "$healthy" == 1 ]] || die "new backend failed local health check"
 docker exec "$NEXT_FRONTEND" node -e "fetch('http://127.0.0.1:5173/').then(r=>{if(!r.ok)process.exit(1)})"
 log "new containers passed local health checks"
+# Close the temporary backend before moving it off the dynamic network address.
+# Otherwise its Prisma pool stays attached to PostgreSQL under that address and
+# becomes an orphaned set of connections after the static .3 swap.
+docker stop -t 20 "$NEXT_BACKEND" >/dev/null
 
 rollback() {
   log "rolling back to previous containers"
@@ -148,6 +152,7 @@ docker network connect --ip 172.16.13.3 --alias "$BACKEND" rc1-evolution-outboun
 docker network connect --ip 172.28.44.4 --alias "$FRONTEND" "$NETWORK" "$NEXT_FRONTEND"
 docker rename "$NEXT_BACKEND" "$BACKEND"
 docker rename "$NEXT_FRONTEND" "$FRONTEND"
+docker start "$BACKEND" >/dev/null
 
 healthy=0
 for _ in $(seq 1 30); do
