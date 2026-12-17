@@ -517,3 +517,9 @@ O teste do Brain também confirmou a memória própria local (`local_mock`, mode
 
 O companion nativo registra o início automático por usuário (`electron.app.JARVIS 2.0 Desktop`) e inicia oculto na bandeja com `--jarvis-start-hidden`. Um botão circular JARVIS fica sempre visível no canto inferior direito e abre a janela principal; o atalho global `Ctrl+Shift+J` continua disponível. A instalação recomendada fica em um disco com espaço disponível; o instalador publicado é acompanhado pelo arquivo SHA-256 em `frontend/public/downloads/`.
 
+### Correção de login no navegador — 2026-12-17
+
+O frontend público não deve enviar `POST /api/auth/login` para `jarvis.juninnzxtec.com.br`: esse host serve somente os arquivos estáticos e devolve HTML nessa rota. A API oficial é `https://apijarvis.juninnzxtec.com.br/api`. `frontend/src/services/api.ts` agora corrige defensivamente um build que tenha herdado `VITE_API_URL=/api`, mantendo `/api` apenas para o proxy local do companion e para desenvolvimento. O Docker Compose e o Dockerfile deixam o argumento vazio por padrão, evitando repetir a configuração incorreta.
+
+Validação: frontend com typecheck, 41 testes e build aprovados. Esta correção está preparada no PR de integração; o site público continua na versão anterior até o merge e o deploy da imagem/artefatos.
+
