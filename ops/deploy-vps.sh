@@ -128,9 +128,17 @@ docker network connect --ip 172.28.44.4 --alias "$FRONTEND" "$NETWORK" "$NEXT_FR
 docker rename "$NEXT_BACKEND" "$BACKEND"
 docker rename "$NEXT_FRONTEND" "$FRONTEND"
 
-if ! docker exec "$BACKEND" node --input-type=module -e \
-  "const r=await fetch('http://127.0.0.1:3001/api/health/public'); if(!r.ok) process.exit(1); const j=await r.json(); if(j.app!=='ok'||j.database!=='ok') process.exit(2);" \
-  >/dev/null 2>&1; then
+healthy=0
+for _ in $(seq 1 30); do
+  if docker exec "$BACKEND" node --input-type=module -e \
+    "const r=await fetch('http://127.0.0.1:3001/api/health/public'); if(!r.ok) process.exit(1); const j=await r.json(); if(j.app!=='ok'||j.database!=='ok') process.exit(2);" \
+    >/dev/null 2>&1; then
+    healthy=1
+    break
+  fi
+  sleep 2
+done
+if [[ "$healthy" != 1 ]]; then
   rollback
   die "post-swap backend health failed"
 fi
