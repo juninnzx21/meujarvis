@@ -2,6 +2,11 @@ import { agentForIntent } from "./agentRegistry.service.js";
 import type { BrainIntent, IntentClassification } from "./brain.types.js";
 
 const normalized = (text: string) => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const personalProfilePattern = /o que (?:voce )?sabe (?:sobre|de) m(?:im|in)\b|quem sou eu\b|me descreva\b|meu perfil\b|o que tem salvo sobre mim\b|meus projetos\b|minha stack\b|minhas prioridades\b|minhas preferencias\b/;
+
+export function isPersonalProfileQuery(text: string) {
+  return personalProfilePattern.test(normalized(text));
+}
 
 function match(text: string, pattern: RegExp, intent: BrainIntent, confidence: number, domain: string, reason: string): IntentClassification | null {
   if (!pattern.test(text)) return null;
@@ -13,7 +18,7 @@ export class IntentRouterService {
     const text = normalized(message);
     const matches: Array<IntentClassification | null> = [
       match(text, /lembre que|guarde que|salve como memoria|atualize minha preferencia/, "memory.create", 0.88, "memoria", "memory write keyword"),
-      match(text, /o que voce sabe sobre mim|quem sou eu|me descreva|meu perfil|o que tem salvo sobre mim|meus projetos|minha stack|minhas prioridades|minhas preferencias/, "memory.query", 0.9, "memoria", "personal profile keyword"),
+      match(text, personalProfilePattern, "memory.query", 0.9, "memoria", "personal profile keyword"),
       match(text, /crie uma tarefa|criar tarefa|me lembre de|tarefas? de hoje|tarefas? pendentes/, /crie|criar|me lembre/.test(text) ? "task.create" : "task.query", 0.82, "tarefas", "task keyword"),
       match(text, /\b(abra|abrir|iniciar|execute|executar|ligar|desligar|acender|apagar|aumentar|diminuir|silenciar|pausar|continuar|parar|proxima|anterior)\b.*\b(codex|steam|google|youtube|netflix|volume|pc|computador|luz|claro|tv|dispositivo)/, "home.action", 0.96, "casa inteligente", "explicit device command"),
       match(text, /status|saude|health|(?:esta|ta|ficou) (?:fora do ar|offline|online)|(?:meu )?servidor|vps|containers?|docker|como (?:esta|ta) (?:meu )?sistema|sistema (?:esta|ta) (?:funcionando|online|offline)/, "system.status", 0.92, "sistema", "status query"),
