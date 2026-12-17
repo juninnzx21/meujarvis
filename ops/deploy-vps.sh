@@ -151,4 +151,11 @@ if [[ "$healthy" != 1 ]]; then
   die "post-swap backend health failed"
 fi
 
+# The previous containers are stopped and detached before the swap. Remove
+# those exact, rollback-only containers after the new pair passes its health
+# check so repeated deploys cannot leave stale application processes (and
+# database connections) behind. The database backup above remains available
+# for recovery if a rollback is ever needed later.
+docker rm -f "${BACKEND}-${PREVIOUS_SUFFIX}" "${FRONTEND}-${PREVIOUS_SUFFIX}" >/dev/null 2>&1 || true
+
 log "deployment complete commit=$COMMIT backup=$DB_BACKUP"
