@@ -56,7 +56,7 @@
         }
       }
     },
-    "/finance/planning/import-chat": {
+    "/finance/planning/confirm-chat": {
       "post": {
         "operationId": "importChatPlanning",
         "x-openai-isConsequential": true,
@@ -96,8 +96,50 @@
           },
           "401": {
             "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Conflitos de importação, nenhuma alteração"
           }
         }
+      }
+    },
+    "/finance/planning/preview-chat": {
+      "post": {
+        "operationId": "previewFinancePlanningImport",
+        "x-openai-isConsequential": true,
+        "description": "Upsert planning records by stable sourceKey. Read existing records first; preserve known fields and statuses. Never treat expected receipts as received. Not a ledger import.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "snapshot",
+                  "obligations"
+                ],
+                "properties": {
+                  "snapshot": {
+                    "$ref": "#/components/schemas/Snapshot"
+                  },
+                  "obligations": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "$ref": "#/components/schemas/Obligation"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Prévia de duplicidades e conflitos"
+          }
+        },
+        "summary": "Verificar conflitos antes de importar planejamento"
       }
     }
   },

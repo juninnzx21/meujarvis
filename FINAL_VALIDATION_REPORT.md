@@ -642,3 +642,8 @@ O frontend também passou a oferecer um diagnóstico agregado sem envio real de 
 - O webhook oficial reconhece pedidos de resumo/pendências/status/atividade com `ei jarvis` e encaminha um texto resumido para o mesmo número.
 - A interface de Relatorios ganhou o botão WhatsApp por cartão; números são mascarados e o conteúdo enviado não inclui credenciais, payloads ou listas completas de tarefas.
 - Typecheck do backend e frontend aprovados nesta rodada. A suíte de integração ainda depende de `DATABASE_URL` e `JWT_SECRET` no ambiente local.
+
+
+## Integração ChatGPT financeira — candidata (2026-12-17)
+
+MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de planejamento e diagnóstico independente dos relatórios. Consulte [guia de integração](integrations/chatgpt/README.md). A publicação e a conexão de conta dependem da validação CI e da autorização do usuário. Não há dados financeiros pessoais versionados.

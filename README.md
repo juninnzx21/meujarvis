@@ -529,3 +529,8 @@ Mensagens que mencionam dívida, cobrança ou contas a pagar recebem uma respost
 
 Perguntas comuns digitadas ou faladas seguem para o Brain mesmo quando a permissão de controle local ainda está pendente; somente comandos explícitos de abrir, executar, listar ou alterar o PC solicitam essa permissão. Erros de `SpeechRecognition`, inclusive `service-not-allowed` e falhas síncronas de inicialização, encerram o modo de conversa e devolvem o botão para “Ativar conversa por voz”, evitando o estado preso em “Pausar microfone”.
 
+
+
+## Integração ChatGPT financeira — candidata (2026-12-17)
+
+MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de planejamento e diagnóstico independente dos relatórios. Consulte [guia de integração](integrations/chatgpt/README.md). A publicação e a conexão de conta dependem da validação CI e da autorização do usuário. Não há dados financeiros pessoais versionados.

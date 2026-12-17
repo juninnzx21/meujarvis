@@ -337,3 +337,8 @@ O `financeIntegrationService` identifica pedidos de dívida antes do parser de e
 
 `desktopCommandService` classifica a intenção local antes de exigir `localControl`, mantendo o fallback de perguntas para `/voice/process`. `speechRecognitionService` captura falhas síncronas de `start()` e diferencia bloqueios do microfone de bloqueios do serviço. `JarvisFloatingAssistant` e `VoicePage` desligam o modo de conversa e param a captura quando o reconhecimento falha, preservando a solicitação opt-in do microfone.
 
+
+
+## Integração ChatGPT financeira — candidata (2026-12-17)
+
+MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de planejamento e diagnóstico independente dos relatórios. Consulte [guia de integração](integrations/chatgpt/README.md). A publicação e a conexão de conta dependem da validação CI e da autorização do usuário. Não há dados financeiros pessoais versionados.

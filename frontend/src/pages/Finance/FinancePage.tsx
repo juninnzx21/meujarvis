@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDownRight, ArrowUpRight, CalendarClock, FileText, Landmark, ListChecks, PieChart, Plus, ShieldCheck, WalletCards } from "lucide-react";
 import { api, friendlyError } from "../../services/api";
+import { ChatPlanningImport } from "./ChatPlanningImport";
 
 type Summary = {
   totalBalance: string;
@@ -26,18 +27,23 @@ export function FinancePage() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [planning, setPlanning] = useState<Planning | null>(null);
   const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([api.get("/finance/reports/summary"), api.get("/finance/planning/current")])
-      .then(([summaryResponse, planningResponse]) => { setSummary(summaryResponse.data); setPlanning(planningResponse.data); })
-      .catch((error) => setMessage(friendlyError(error)));
+    Promise.allSettled([api.get("/finance/reports/summary"), api.get("/finance/planning/current")])
+      .then(([ledger, plan]) => {
+        if (ledger.status === "fulfilled") setSummary(ledger.value.data);
+        if (plan.status === "fulfilled") setPlanning(plan.value.data);
+        setMessage([ledger.status === "rejected" ? "Livro-caixa: " + friendlyError(ledger.reason) : "", plan.status === "rejected" ? "Planejamento: " + friendlyError(plan.reason) : ""].filter(Boolean).join(" · "));
+        setLoading(false);
+      });
   }, []);
 
   const cards = [
-    { label: "Saldo total", value: money(summary?.totalBalance ?? 0), icon: WalletCards, tone: "text-cyanx" },
-    { label: "Entradas do mês", value: money(summary?.monthIncome ?? 0), icon: ArrowUpRight, tone: "text-emerald-300" },
-    { label: "Saídas do mês", value: money(summary?.monthExpenses ?? 0), icon: ArrowDownRight, tone: "text-purple-300" },
-    { label: "Resultado estimado", value: money(summary?.estimatedProfit ?? 0), icon: PieChart, tone: "text-blue-300" }
+    { label: "Saldo total", value: summary ? money(summary.totalBalance) : "—", icon: WalletCards, tone: "text-cyanx" },
+    { label: "Entradas do mês", value: summary ? money(summary.monthIncome) : "—", icon: ArrowUpRight, tone: "text-emerald-300" },
+    { label: "Saídas do mês", value: summary ? money(summary.monthExpenses) : "—", icon: ArrowDownRight, tone: "text-purple-300" },
+    { label: "Resultado estimado", value: summary ? money(summary.estimatedProfit) : "—", icon: PieChart, tone: "text-blue-300" }
   ];
 
   return (
@@ -81,7 +87,7 @@ export function FinancePage() {
                 </div>
                 <strong className={item.direction === "in" ? "text-emerald-300" : "text-purple-300"}>{item.direction === "in" ? "+" : "-"} {money(item.amount)}</strong>
               </div>
-            )) : <p className="rounded-xl bg-white/5 p-4 text-slate-400">Nenhum lançamento financeiro cadastrado ainda.</p>}
+            )) : <p className="rounded-xl bg-white/5 p-4 text-slate-400">{loading ? "Carregando lançamentos…" : summary ? "Nenhum lançamento financeiro cadastrado ainda." : "Lançamentos indisponíveis."}</p>}
           </div>
         </div>
 
@@ -97,6 +103,7 @@ export function FinancePage() {
         </aside>
       </div>
 
+      <ChatPlanningImport onImported={async () => { const res = await api.get("/finance/planning/current"); setPlanning(res.data); }} />
       <div className="glass rounded-2xl p-5">
         <div className="mb-4 flex items-center gap-2">
           <CalendarClock className="text-cyanx" />
@@ -105,18 +112,20 @@ export function FinancePage() {
             <p className="text-sm text-slate-400">Estimativas da conversa ficam separadas do livro-caixa confirmado.</p>
           </div>
         </div>
-        {planning?.snapshot && <div className="mb-4 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl bg-white/5 p-3"><p className="text-xs text-slate-400">Snapshot</p><strong className="text-white">{new Date(planning.snapshot.referenceDate).toLocaleDateString("pt-BR")}</strong></div>
-          <div className="rounded-xl bg-white/5 p-3"><p className="text-xs text-slate-400">Faturamento registrado</p><strong className="text-emerald-300">{money(planning.snapshot.grossRevenue ?? 0)}</strong></div>
-          <div className="rounded-xl bg-white/5 p-3"><p className="text-xs text-slate-400">Meta bruta diária</p><strong className="text-cyanx">{money(planning.snapshot.dailyGrossTarget ?? 0)}</strong></div>
+        {planning?.snapshot && <div className="mb-4 grid gap-3 sm:grid-cols-4">
+          <div className="rounded-xl bg-white/5 p-3"><p className="text-xs text-slate-400">Snapshot</p><strong className="text-white">{new Date(planning.snapshot.referenceDate).toLocaleDateString("pt-BR", { timeZone: "UTC" })}</strong></div>
+          <div className="rounded-xl bg-white/5 p-3"><p className="text-xs text-slate-400">Saldo informado na conversa</p><strong className="text-white">{planning.snapshot.bankBalance == null ? "—" : money(planning.snapshot.bankBalance)}</strong></div>
+          <div className="rounded-xl bg-white/5 p-3"><p className="text-xs text-slate-400">Faturamento registrado</p><strong className="text-emerald-300">{planning.snapshot.grossRevenue == null ? "—" : money(planning.snapshot.grossRevenue)}</strong></div>
+          <div className="rounded-xl bg-white/5 p-3"><p className="text-xs text-slate-400">Meta bruta diária</p><strong className="text-cyanx">{planning.snapshot.dailyGrossTarget == null ? "—" : money(planning.snapshot.dailyGrossTarget)}</strong></div>
         </div>}
         {planning?.obligations?.length ? <div className="grid gap-2 md:grid-cols-2">
-          {planning.obligations.slice(0, 8).map((item) => <div key={item.id} className="flex items-center justify-between rounded-xl bg-white/5 p-3">
-            <div><p className="font-semibold text-white">{item.creditor}</p><p className="text-xs text-slate-400">{item.description}{item.dueDate ? ` · ${new Date(item.dueDate).toLocaleDateString("pt-BR")}` : ""}</p></div>
+          {planning.obligations.map((item) => <div key={item.id} className="flex items-center justify-between rounded-xl bg-white/5 p-3">
+            <div><p className="font-semibold text-white">{item.creditor}</p><p className="text-xs text-slate-400">{item.description}{item.dueDate ? ` · ${new Date(item.dueDate).toLocaleDateString("pt-BR", { timeZone: "UTC" })}` : ""}</p></div>
             <strong className="text-amber-200">{money(item.amount)}</strong>
           </div>)}
-        </div> : <p className="rounded-xl bg-white/5 p-4 text-slate-400">Nenhum compromisso de planejamento importado.</p>}
+        </div> : <p className="rounded-xl bg-white/5 p-4 text-slate-400">{loading ? "Carregando planejamento…" : planning ? "Nenhum compromisso pendente." : "Planejamento indisponível."}</p>}
       </div>
     </section>
   );
 }
+

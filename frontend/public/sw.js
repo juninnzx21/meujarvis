@@ -1,4 +1,4 @@
-const CACHE_NAME = "jarvis-static-v2";
+const CACHE_NAME = "jarvis-static-v3";
 const STATIC_ASSETS = ["/", "/offline.html", "/manifest.webmanifest", "/icons/icon-192.svg", "/icons/icon-512.svg", "/icons/maskable-icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -61,3 +61,4 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
+
