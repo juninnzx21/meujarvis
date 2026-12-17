@@ -6,6 +6,7 @@ import { PermissionCenter } from "../components/PermissionCenter";
 import { PwaInstallPrompt } from "../components/PwaInstallPrompt";
 import { useAuth } from "../contexts/AuthContext";
 import { api } from "../services/api";
+import { getReleaseStatus, type ReleaseStatus } from "../services/releaseService";
 
 const items = [
   { to: "/", label: "Dashboard", icon: Gauge },
@@ -52,8 +53,14 @@ const mobileItems = [
 export function AppLayout() {
   const [open, setOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [releaseStatus, setReleaseStatus] = useState<ReleaseStatus | null>(null);
   const knownUnread = useRef<number | null>(null);
   const { user, logout } = useAuth();
+  useEffect(() => {
+    let active = true;
+    void getReleaseStatus().then((status) => { if (active) setReleaseStatus(status); });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     let active = true;
     async function refresh(announce: boolean) {
@@ -78,6 +85,7 @@ export function AppLayout() {
     const timer = window.setInterval(() => void refresh(true), 30_000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
+  const showDownloads = releaseStatus === null || !releaseStatus.installed || releaseStatus.updateAvailable;
   return (
     <div className="min-h-screen pb-20 lg:flex lg:pb-0">
       <aside className={`${open ? "block" : "hidden"} fixed inset-y-0 left-0 z-40 w-72 overflow-y-auto border-r border-white/10 bg-slate-950/95 p-5 lg:static lg:block`}>
@@ -89,7 +97,7 @@ export function AppLayout() {
           </div>
         </div>
         <nav className="space-y-1">
-          {items.map(({ to, label, icon: Icon }) => (
+          {items.filter(({ to }) => to !== "/downloads" || showDownloads).map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} onClick={() => setOpen(false)} className={({ isActive }) => `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${isActive ? "bg-cyan-400/15 text-cyan-100" : "text-slate-300 hover:bg-white/5"}`}>
               <Icon size={18} /> {label}
               {to === "/notifications" && unreadCount > 0 && <span className="ml-auto rounded-full bg-cyan-400 px-2 py-0.5 text-xs font-black text-slate-950">{unreadCount}</span>}
