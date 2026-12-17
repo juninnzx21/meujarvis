@@ -58,8 +58,13 @@ import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "../../prisma/client.js";
 import { financeLedgerService } from "../../services/financeLedgerService.js";
 import { statementImportService } from "../../services/statementImportService.js";
+import { directionAndType } from "../finance/parsers/helpers.js";
 
 describe("Integração real com banco de teste", () => {
+  it("preserves signed statement amounts even when text suggests the opposite direction", () => {
+    expect(directionAndType("Estorno de pagamento", 12.34, "CREDIT").direction).toBe("in");
+    expect(directionAndType("Pagamento de crédito", -20, "DEBIT").direction).toBe("out");
+  });
   it("rotates OAuth credentials once, restricts scope and reconstructs an OFX balance", async () => {
     const user = await prisma.user.create({ data: { email: "finance-test-" + randomBytes(8).toString("hex") + "@example.invalid", name: "Teste", passwordHash: "not-a-login" } });
     try {
