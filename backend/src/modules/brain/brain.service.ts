@@ -46,6 +46,48 @@ function profileSourceLines(input: {
   return lines;
 }
 
+function money(value: unknown) {
+  const amount = Number(value);
+  return Number.isFinite(amount)
+    ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(amount)
+    : "indisponível";
+}
+
+function localFinanceSummary(tools: BrainToolResult[]) {
+  const summary = tools.find((tool) => tool.tool === "summarizeFinance")?.data as {
+    accounts?: Array<{ accountName?: string; bankName?: string; currentBalance?: unknown; currency?: string }>;
+    pendingImports?: number;
+    pendingRows?: number;
+  } | undefined;
+  if (!summary) return "Ainda não consegui consultar o resumo financeiro. Verifique a conexão com o Controle Financeiro.";
+  const accounts = Array.isArray(summary.accounts) ? summary.accounts : [];
+  const total = accounts.reduce((sum, account) => sum + (Number(account.currentBalance) || 0), 0);
+  const accountLines = accounts.length
+    ? accounts.map((account) => `- ${account.accountName || account.bankName || "Conta"}: ${money(account.currentBalance)}`)
+    : ["- Nenhuma conta ativa retornada."];
+  return [
+    "Resumo financeiro atual:",
+    ...accountLines,
+    `- Saldo total estimado: ${money(total)}`,
+    `- Importações aguardando revisão: ${Number(summary.pendingImports ?? 0)}`,
+    `- Linhas aguardando revisão: ${Number(summary.pendingRows ?? 0)}`,
+    "",
+    "Nenhum lançamento foi criado ou alterado por esta consulta. Importações de extrato continuam exigindo revisão explícita."
+  ].join("\n");
+}
+
+function localTaskSummary(tools: BrainToolResult[]) {
+  const today = tools.find((tool) => tool.tool === "listTodayTasks")?.data;
+  const overdue = tools.find((tool) => tool.tool === "listOverdueTasks")?.data;
+  const todayItems = Array.isArray(today) ? today as Array<{ title?: string; priority?: string; dueDate?: string }> : [];
+  const overdueItems = Array.isArray(overdue) ? overdue as Array<{ title?: string; priority?: string; dueDate?: string }> : [];
+  const lines = ["Tarefas pendentes encontradas:"];
+  if (todayItems.length) lines.push("Hoje:", ...todayItems.map((task) => `- ${task.title || "Sem título"}${task.priority ? ` (${task.priority})` : ""}`));
+  if (overdueItems.length) lines.push("Atrasadas:", ...overdueItems.map((task) => `- ${task.title || "Sem título"}${task.dueDate ? ` — vencimento ${task.dueDate}` : ""}`));
+  if (!todayItems.length && !overdueItems.length) lines.push("- Nenhuma tarefa pendente foi encontrada.");
+  return lines.join("\n");
+}
+
 function localFallback(input: {
   message: string;
   classification: ReturnType<typeof intentRouterService.classify>;
@@ -78,7 +120,10 @@ function localFallback(input: {
     ].join("\n");
   }
   if (intent.startsWith("finance.")) {
-    return `No financeiro, encontrei este resumo seguro:\n${input.tools.map((tool) => `- ${tool.tool}: ${tool.message || JSON.stringify(redactSensitive(tool.data)).slice(0, 500)}`).join("\n") || "Sem dados financeiros suficientes."}\n\nImportacoes OFX/CSV continuam exigindo revisao antes de qualquer gravacao final.`;
+    return localFinanceSummary(input.tools);
+  }
+  if (intent.startsWith("task.")) {
+    return localTaskSummary(input.tools);
   }
   if (intent.startsWith("document.")) {
     return sourceLines ? `Encontrei estes trechos/documentos relevantes:\n${sourceLines}` : "Nao encontrei documentos relevantes para essa pergunta.";
