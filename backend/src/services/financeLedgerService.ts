@@ -1,4 +1,4 @@
-import { Prisma, type FinancialDirection, type FinancialTransactionStatus } from "@prisma/client";
+import { Prisma, type FinancialCategoryType, type FinancialDirection, type FinancialTransactionStatus, type FinancialTransactionType } from "@prisma/client";
 import { prisma } from "../prisma/client.js";
 import { writeSystemLog } from "./systemLogService.js";
 
@@ -64,6 +64,44 @@ function startEndOfDay(date: Date) {
   return { start, end };
 }
 
+function isLoanLikeTransaction(transaction: {
+  description: string;
+  originalDescription: string;
+  origin?: string | null;
+  counterpartyName?: string | null;
+  category?: { name: string; type: FinancialCategoryType } | null;
+}) {
+  const text = normalizeText([
+    transaction.description,
+    transaction.originalDescription,
+    transaction.origin ?? "",
+    transaction.counterpartyName ?? "",
+    transaction.category?.name ?? ""
+  ].join(" "));
+  return /\bemprestim(?:o|os|ada|ado|ar)?\b|financiamento|consignado|credito pessoal|mutuo|loan|borrowed/.test(text);
+}
+
+function isProfitRelevantTransaction(transaction: {
+  type: FinancialTransactionType;
+  description: string;
+  originalDescription: string;
+  origin?: string | null;
+  counterpartyName?: string | null;
+  category?: { name: string; type: FinancialCategoryType } | null;
+}) {
+  if (transaction.type !== "income" && transaction.type !== "expense") return false;
+  if (transaction.category?.type === "transfer" || transaction.category?.type === "adjustment") return false;
+  if (isLoanLikeTransaction(transaction)) return false;
+  const text = normalizeText([
+    transaction.description,
+    transaction.originalDescription,
+    transaction.origin ?? "",
+    transaction.counterpartyName ?? "",
+    transaction.category?.name ?? ""
+  ].join(" "));
+  return !/transferencia entre contas|pix entre contas|mesma titularidade|conta propria|aplicacao cdb|resgate cdb/.test(text);
+}
+
 export type NativeTransactionInput = {
   bankAccountId: string;
   categoryId?: string | null;
@@ -85,6 +123,7 @@ export type NativeTransactionInput = {
 
 export const financeLedgerService = {
   normalizeText,
+  isProfitRelevantTransaction,
 
   async ensureDefaultCategories(userId: string) {
     for (const item of defaultFinancialCategories) {
@@ -248,18 +287,23 @@ export const financeLedgerService = {
 
   async summary(userId: string, reference = new Date()) {
     const { start, end } = monthRange(reference);
-    const [accounts, income, expenses, pendingReview, duplicates, recent] = await Promise.all([
+    const [accounts, confirmedTransactions, pendingReview, duplicates, recent] = await Promise.all([
       prisma.bankAccount.findMany({ where: { userId, active: true }, orderBy: { bankName: "asc" } }),
-      prisma.financialTransaction.aggregate({ where: { userId, direction: "in", status: "confirmed", date: { gte: start, lt: end } }, _sum: { amount: true } }),
-      prisma.financialTransaction.aggregate({ where: { userId, direction: "out", status: "confirmed", date: { gte: start, lt: end } }, _sum: { amount: true } }),
+      prisma.financialTransaction.findMany({ where: { userId, status: "confirmed", date: { gte: start, lt: end } }, include: { category: true } }),
       prisma.financialTransaction.count({ where: { userId, status: "pending_review" } }),
       prisma.financialTransaction.count({ where: { userId, status: "duplicate" } }),
       prisma.financialTransaction.findMany({ where: { userId }, include: { bankAccount: true, category: true }, orderBy: { date: "desc" }, take: 8 })
     ]);
     const totalBalance = accounts.reduce((total, account) => total.plus(decimal(account.currentBalance)), new Prisma.Decimal(0));
-    const incomeValue = decimal(income._sum.amount ?? 0);
-    const expenseValue = decimal(expenses._sum.amount ?? 0);
-    return { totalBalance, monthIncome: incomeValue, monthExpenses: expenseValue, estimatedProfit: incomeValue.minus(expenseValue), pendingReview, duplicates, accounts, recent };
+    const profitTransactions = confirmedTransactions.filter(isProfitRelevantTransaction);
+    const incomeValue = profitTransactions
+      .filter((item) => item.direction === "in")
+      .reduce((total, item) => total.plus(decimal(item.amount)), new Prisma.Decimal(0));
+    const expenseValue = profitTransactions
+      .filter((item) => item.direction === "out")
+      .reduce((total, item) => total.plus(decimal(item.amount)), new Prisma.Decimal(0));
+    const excludedFromProfit = confirmedTransactions.length - profitTransactions.length;
+    return { totalBalance, monthIncome: incomeValue, monthExpenses: expenseValue, estimatedProfit: incomeValue.minus(expenseValue), excludedFromProfit, pendingReview, duplicates, accounts, recent };
   },
 
   async categoriesReport(userId: string, reference = new Date()) {
