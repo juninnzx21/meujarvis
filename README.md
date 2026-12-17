@@ -33,6 +33,8 @@ Perguntas amplas de perfil, como “o que você sabe sobre mim?” e “quem sou
 
 O chat separa perguntas de tarefas e financeiro do controle local do Windows. Assim, “liste minhas tarefas” consulta as tarefas do JARVIS e “qual minha situação financeira?” consulta o resumo financeiro, enquanto somente frases com alvo claro como “abra o Codex” ou “liste arquivos da pasta Documentos” chegam ao companion Desktop.
 
+Os atalhos do JARVIS Mobile também usam intenções dedicadas: resumo do dia, tarefas de hoje, status da casa e importação de extrato recebem respostas específicas, sem despejar objetos técnicos ou executar ações silenciosas.
+
 ## Fase 10 - JARVIS 100000/10
 
 - n8n proprio em Docker (`n8n` e `n8n-postgres`) com portas presas em `127.0.0.1`.
