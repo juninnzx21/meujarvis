@@ -46,6 +46,32 @@ function profileSourceLines(input: {
   return lines;
 }
 
+function formatSystemStatus(value: unknown) {
+  const status = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const scheduler = status.scheduler && typeof status.scheduler === "object"
+    ? status.scheduler as Record<string, unknown>
+    : {};
+  const label = (current: unknown, ok = "operacional", fallback = "não configurado") => current === "ok" || current === true ? ok : typeof current === "string" ? current : fallback;
+  const configured = (current: unknown) => current === true ? "configurado" : "não configurado";
+  const app = label(status.app);
+  const database = label(status.database);
+  const schedulerState = scheduler.running === true ? "ativo" : scheduler.enabled === false ? "desativado" : "indisponível";
+  return [
+    "Status atual do JARVIS:",
+    `- Aplicação: ${app}`,
+    `- Banco de dados: ${database}`,
+    `- Scheduler: ${schedulerState}`,
+    `- OpenAI: ${configured(status.openaiConfigured)}`,
+    `- Gemini: ${configured(status.geminiConfigured)}`,
+    `- n8n: ${configured(status.n8nConfigured)}`,
+    `- WhatsApp: ${configured(status.whatsappConfigured)}`,
+    `- Home Assistant: ${configured(status.homeAssistantConfigured)}`,
+    `- Versão: ${typeof status.version === "string" ? status.version : "não informada"}`,
+    "",
+    "A consulta apenas verificou o status; nenhuma ação foi executada."
+  ].join("\n");
+}
+
 function money(value: unknown) {
   const amount = Number(value);
   return Number.isFinite(amount)
@@ -106,7 +132,7 @@ function localFallback(input: {
   }
   if (intent === "system.status") {
     const status = input.tools.find((tool) => tool.tool === "getSystemStatus")?.data;
-    return `Status do sistema: ${JSON.stringify(redactSensitive(status))}`;
+    return formatSystemStatus(redactSensitive(status));
   }
   if (intent === "memory.query") {
     const profileLines = profileSourceLines({ context: input.context, tools: input.tools }).slice(0, 16);
