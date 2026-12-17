@@ -20,6 +20,10 @@ describe("IntentRouterService", () => {
   it("separa lista de tarefas e situação financeira do controle do PC", () => {
     expect(intentRouterService.classify("liste minhas tarefas").intent).toBe("task.query");
     expect(intentRouterService.classify("Ei Jarvis, qual minha situação financeira?").intent).toBe("finance.query");
+    expect(intentRouterService.classify("quais tarefas tenho hoje?").intent).toBe("task.query");
+    expect(intentRouterService.classify("gerar resumo do dia").intent).toBe("daily.summary");
+    expect(intentRouterService.classify("status da casa").intent).toBe("home.action");
+    expect(intentRouterService.classify("quero importar um extrato do Inter").intent).toBe("finance.statement.import");
   });
 });
 
