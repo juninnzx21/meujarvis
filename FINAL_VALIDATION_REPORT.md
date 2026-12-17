@@ -635,3 +635,9 @@ O frontend também passou a oferecer um diagnóstico agregado sem envio real de 
 - Permissões: microfone permanece opt-in e temporário; não há câmera, escuta em segundo plano, shell arbitrário ou permissão irrestrita de arquivos.
 - O instalador atualizado foi aplicado em `E:\jarvis-home-assistant\JARVIS-Desktop-installed`; o artefato em `desktop/release` tem SHA-256 `75BB3D8C5EE6060105295C72B87D9B520D9125991DDD3A81A86381D472764B87`.
 
+## Login web: correção de roteamento — 2026-12-17
+
+Revalidação externa separou a falha de credencial da falha de rota: a API oficial respondeu `OPTIONS 204` com CORS e `POST /api/auth/login` com `401` JSON para uma credencial deliberadamente inválida; o mesmo caminho no domínio do frontend respondeu `200` HTML. O bundle tinha `baseURL: /api` porque o Dockerfile/Compose injetava esse valor durante o build.
+
+Foi implementado `resolveApiBaseUrl` para promover `https://apijarvis.juninnzxtec.com.br/api` somente no navegador público, preservar `/api` no companion e manter o fallback local. O Dockerfile e o Compose não impõem mais `/api` por padrão. O frontend passou em typecheck, 41 testes e build. A validação de produção permanece pendente do merge/deploy do PR; não foi declarada como concluída.
+
