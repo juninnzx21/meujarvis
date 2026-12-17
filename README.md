@@ -29,6 +29,8 @@ Base full stack para um assistente pessoal inteligente com painel web, chat com 
 
 Chat, voz e assistente mobile persistem o histórico em conversas do próprio usuário e enviam até 8 mensagens recentes à IA (com limite de 3.000 caracteres por mensagem). O Brain inclui esse contexto tanto nas chamadas normais aos provedores quanto na busca grounded do Gemini, e reconhece perguntas curtas de continuação para manter a pesquisa no mesmo assunto. O WhatsApp mantém uma conversa por usuário e remetente, sempre respeitando a exigência `ei jarvis` e a configuração de resposta automática. No modo Voz, a escuta volta a iniciar depois da resposta apenas se a opção de conversa com consentimento estiver ativa; cada sessão continua começando por clique explícito.
 
+Perguntas amplas de perfil, como “o que você sabe sobre mim?” e “quem sou eu?”, entram no modo de memória pessoal: o Brain consulta o perfil completo por relevância, remove o status operacional que poderia poluir a resposta e entrega um resumo estruturado. A resposta também informa o limite correto: o JARVIS usa somente memórias, documentos e histórico salvos na própria conta; ele não possui acesso automático a todas as conversas do ChatGPT.
+
 ## Fase 10 - JARVIS 100000/10
 
 - n8n proprio em Docker (`n8n` e `n8n-postgres`) com portas presas em `127.0.0.1`.
@@ -84,14 +86,6 @@ O frontend nunca recebe a API key real. O WhatsApp continua exigindo `ei jarvis`
 
 Quando o manager da Evolution travar ao deletar uma instancia ou deixar de sincronizar mensagens, a tela `/whatsapp` possui `Reset seguro da Evolution`. A acao exige digitar `RESETAR EVOLUTION`, tenta logout/delete por endpoints conhecidos da Evolution e mostra `manual_action_required` se a versao da API exigir limpeza manual no manager. Nenhuma API key real volta para o frontend.
 
-### Mensagens mais claras no WhatsApp
-
-Os relatórios enviados pelo JARVIS usam títulos curtos, emojis discretos, blocos de resumo, alertas e próximos passos. A mensagem mostra o estado das integrações em linguagem humana e mantém os detalhes sensíveis no painel.
-
-### Relatorios pelo WhatsApp
-
-Cada cartao de `/reports` possui um envio explicito para o ultimo numero que falou com o JARVIS. O backend tambem reconhece pedidos como `ei jarvis resumo do dia` e `ei jarvis relatorio de pendencias` no webhook oficial e devolve um resumo curto pelo mesmo numero. O envio exige confirmacao no painel, mantem a frase `ei jarvis`, registra apenas o numero mascarado e nunca envia payloads brutos, tarefas completas ou credenciais.
-
 ## Fase Mobile/PWA
 
 O frontend possui PWA instalavel com manifest, service worker seguro, icones, atalhos e tela `/mobile-assistant`.
@@ -123,8 +117,6 @@ O login de demonstração só deve ser usado em desenvolvimento. Em produção, 
 ## JARVIS Desktop nativo
 
 O companion Windows abre a interface React empacotada localmente dentro do Electron. A janela não depende do site público para renderizar: um servidor HTTP local temporário serve o `renderer-dist` e a API continua sendo acessada somente por HTTPS. O programa usa instância única, bandeja e botão flutuante. O microfone é solicitado apenas após o clique explícito em ativar voz; operações locais continuam limitadas à política segura e às confirmações do Windows.
-
-Após o primeiro login, o companion guarda somente o JWT da sessão em um arquivo protegido pelo `safeStorage` do Electron (DPAPI no Windows). Assim, reiniciar o JARVIS ou o computador restaura a sessão sem pedir login novamente, desde que o token ainda esteja válido. O logout remove a sessão protegida; um token expirado ou inválido também é apagado automaticamente. O token nunca é exibido, gravado em logs ou enviado para fora da API oficial.
 
 ## Fase 7 - Financeiro inteligente
 
@@ -521,28 +513,3 @@ O teste do Brain também confirmou a memória própria local (`local_mock`, mode
 
 O companion nativo registra o início automático por usuário (`electron.app.JARVIS 2.0 Desktop`) e inicia oculto na bandeja com `--jarvis-start-hidden`. Um botão circular JARVIS fica sempre visível no canto inferior direito e abre a janela principal; o atalho global `Ctrl+Shift+J` continua disponível. A instalação recomendada fica em um disco com espaço disponível; o instalador publicado é acompanhado pelo arquivo SHA-256 em `frontend/public/downloads/`.
 
-### WhatsApp e dívidas
-
-Mensagens que mencionam dívida, cobrança ou contas a pagar recebem uma resposta explícita e segura. O JARVIS não converte uma dívida automaticamente em entrada ou saída: solicita credor, valor, vencimento e parcelas enquanto o Controle Financeiro não oferecer uma rota própria para dívidas.
-
-Compromissos financeiros agora podem receber lembretes no próprio JARVIS e no companion desktop/PWA (navegador e Android). O scheduler cria uma notificação única quando o lembrete vence, com proteção contra repetição. Se o canal WhatsApp for selecionado, o aviso fica preparado e exige confirmação explícita no painel antes do envio; o scheduler nunca envia WhatsApp automaticamente. O pagamento pode ser confirmado em `/api/finance/planning/obligations/:id/confirm-payment`, gerando confirmação interna e, somente com confirmação, uma mensagem WhatsApp.
-
-### Voz e resposta no companion — 2026-12-14
-
-Perguntas comuns digitadas ou faladas seguem para o Brain mesmo quando a permissão de controle local ainda está pendente; somente comandos explícitos de abrir, executar, listar ou alterar o PC solicitam essa permissão. Erros de `SpeechRecognition`, inclusive `service-not-allowed` e falhas síncronas de inicialização, encerram o modo de conversa e devolvem o botão para “Ativar conversa por voz”, evitando o estado preso em “Pausar microfone”.
-
-
-
-## Integração ChatGPT financeira — candidata (2026-12-17)
-
-MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de planejamento e diagnóstico independente dos relatórios. Consulte [guia de integração](integrations/chatgpt/README.md). A publicação e a conexão de conta dependem da validação CI e da autorização do usuário. Não há dados financeiros pessoais versionados.
-
-O MCP também expõe preparação de lembretes e confirmação interna de pagamentos (`finance_prepare_payment_reminder` e `finance_confirm_payment`). Esses comandos não enviam WhatsApp automaticamente; qualquer envio passa pelo painel e exige confirmação explícita.
-
-### Operação segura do scheduler — 2026-12-17
-
-O deploy da VPS aceita `JARVIS_SCHEDULER_ENABLED=true` para ligar explicitamente o scheduler depois de revisar as rotinas. Mesmo ativo, ele executa apenas relatórios seguros: WhatsApp, shell, envio em massa e ações sensíveis do Home Assistant continuam bloqueados e exigem confirmação no painel.
-
-### Ícone nativo do JARVIS Desktop — 2026-12-17
-
-O `BrowserWindow` do companion Windows agora recebe explicitamente `desktop/assets/jarvis.ico`. Isso mantém o mesmo ícone no instalador, tray, barra de tarefas e Alt+Tab; o instalador precisa ser atualizado no computador para aplicar a correção.
