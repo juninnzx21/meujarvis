@@ -170,26 +170,31 @@ export const financeLedgerService = {
     return { category: null, confidence: 0.2, reason: "review" };
   },
 
-  async detectDuplicate(userId: string, bankAccountId: string, date: Date, amount: Prisma.Decimal, description: string, externalId?: string) {
+  async detectDuplicate(userId: string, bankAccountId: string, date: Date, amount: Prisma.Decimal, description: string, externalId?: string, db: Prisma.TransactionClient = prisma) {
     if (externalId) {
-      const byId = await prisma.financialTransaction.findFirst({ where: { userId, bankAccountId, transactionExternalId: externalId } });
+      const byId = await db.financialTransaction.findFirst({ where: { userId, bankAccountId, transactionExternalId: externalId } });
       if (byId) return byId;
     }
     const { start, end } = startEndOfDay(date);
     const normalized = normalizeText(description);
-    const candidates = await prisma.financialTransaction.findMany({
-      where: { userId, bankAccountId, date: { gte: start, lte: end }, amount }
+    const candidates = await db.financialTransaction.findMany({
+      where: { userId, bankAccountId, date: { gte: start, lte: end }, amount, ...(externalId ? { transactionExternalId: null } : {}) }
     });
     return candidates.find((item) => normalizeText(item.originalDescription).includes(normalized) || normalized.includes(normalizeText(item.originalDescription))) ?? null;
   },
 
   async createTransaction(userId: string, input: NativeTransactionInput) {
+    const account = await prisma.bankAccount.findFirst({ where: { id: input.bankAccountId, userId } });
+    if (!account) throw Object.assign(new Error("Conta financeira nao encontrada."), { statusCode: 404 });
+    if (input.categoryId && !await prisma.financialCategory.findFirst({ where: { id: input.categoryId, userId } })) throw Object.assign(new Error("Categoria financeira nao encontrada."), { statusCode: 404 });
     const amount = decimal(input.amount).abs();
     const direction = input.direction ?? (input.type === "income" ? "in" : "out");
     const date = input.date ? new Date(input.date) : new Date();
-    const duplicate = await this.detectDuplicate(userId, input.bankAccountId, date, amount, input.originalDescription ?? input.description, input.transactionExternalId);
-    const status = duplicate ? "duplicate" : input.status ?? "confirmed";
+    if (Number.isNaN(date.getTime())) throw Object.assign(new Error("Data invalida."), { statusCode: 400 });
     const transaction = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "BankAccount" WHERE id = ${input.bankAccountId} AND "userId" = ${userId} FOR UPDATE`;
+      const duplicate = await this.detectDuplicate(userId, input.bankAccountId, date, amount, input.originalDescription ?? input.description, input.transactionExternalId, tx);
+      const status = duplicate ? "duplicate" : input.status ?? "confirmed";
       const created = await tx.financialTransaction.create({
         data: {
           userId,
@@ -212,14 +217,11 @@ export const financeLedgerService = {
         }
       });
       if (status === "confirmed") {
-        const account = await tx.bankAccount.findUniqueOrThrow({ where: { id: input.bankAccountId } });
-        const current = decimal(account.currentBalance);
-        const next = direction === "in" ? current.plus(amount) : current.minus(amount);
-        await tx.bankAccount.update({ where: { id: input.bankAccountId }, data: { currentBalance: next } });
+        await tx.bankAccount.update({ where: { id: input.bankAccountId }, data: { currentBalance: direction === "in" ? { increment: amount } : { decrement: amount } } });
       }
       return created;
     });
-    await writeSystemLog({ userId, module: "finance", action: "transaction_create", message: "Lancamento financeiro criado", metadata: { transactionId: transaction.id, type: transaction.type, direction: transaction.direction, amount: transaction.amount.toString(), status } });
+    await writeSystemLog({ userId, module: "finance", action: "transaction_create", message: "Lancamento financeiro criado", metadata: { transactionId: transaction.id, type: transaction.type, direction: transaction.direction, status: transaction.status } });
     return transaction;
   },
 
@@ -288,3 +290,4 @@ export const financeLedgerService = {
     return [...days.values()];
   }
 };
+

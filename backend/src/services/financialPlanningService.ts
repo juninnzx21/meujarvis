@@ -77,10 +77,10 @@ export const financialPlanningService = {
     return { snapshot, obligations };
   },
 
-  async createObligation(userId: string, input: FinancialObligationInput) {
+  async createObligation(userId: string, input: FinancialObligationInput, db: Prisma.TransactionClient = prisma) {
     const amount = new Prisma.Decimal(input.amount).abs();
     if (!amount.gt(0)) throw Object.assign(new Error("O valor da obrigacao deve ser maior que zero."), { statusCode: 400 });
-    const obligation = await prisma.financialObligation.upsert({
+    const obligation = await db.financialObligation.upsert({
       where: { userId_sourceKey: { userId, sourceKey: input.sourceKey } },
       update: {
         creditor: input.creditor,
@@ -130,9 +130,9 @@ export const financialPlanningService = {
     });
   },
 
-  async upsertSnapshot(userId: string, input: FinancialSnapshotInput) {
+  async upsertSnapshot(userId: string, input: FinancialSnapshotInput, db: Prisma.TransactionClient = prisma) {
     const referenceDate = requiredDate(input.referenceDate, "data de referencia");
-    return prisma.financialPlanSnapshot.upsert({
+    return db.financialPlanSnapshot.upsert({
       where: { userId_sourceKey: { userId, sourceKey: input.sourceKey } },
       update: {
         referenceDate,
@@ -188,3 +188,4 @@ export const financialPlanningService = {
     return { snapshot, obligations: await this.listObligations(userId), importedObligations: createdOrUpdated };
   }
 };
+

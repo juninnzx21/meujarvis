@@ -69,8 +69,12 @@ export function directionAndType(description: string, signedAmount: number | nul
   const text = normalizeText(`${trnType ?? ""} ${description}`);
   let direction: FinancialDirection = "unknown";
   if (signedAmount !== null) direction = signedAmount >= 0 ? "in" : "out";
-  if (text.includes("credit") || text.includes("pix recebido") || text.includes("recebimento") || text.includes("estorno") || text.includes("resgate cdb")) direction = "in";
-  if (text.includes("debit") || text.includes("payment") || text.includes("pix enviado") || text.includes("pagamento") || text.includes("tarifa") || text.includes("compra no debito")) direction = "out";
+  // Statement amounts carry authoritative sign. Descriptions may mention
+  // payment/fees in an incoming refund or credit; never flip a valid sign.
+  if (signedAmount === null) {
+    if (text.includes("credit") || text.includes("pix recebido") || text.includes("recebimento") || text.includes("estorno") || text.includes("resgate cdb")) direction = "in";
+    if (text.includes("debit") || text.includes("payment") || text.includes("pix enviado") || text.includes("pagamento") || text.includes("tarifa") || text.includes("compra no debito")) direction = "out";
+  }
 
   let type: FinancialTransactionType = direction === "in" ? "income" : direction === "out" ? "expense" : "adjustment";
   if (text.includes("aplicacao cdb") || text.includes("resgate cdb") || text.includes("transferencia entre contas") || text.includes("conta propria")) type = "transfer";
@@ -89,3 +93,4 @@ export function extractCounterparty(description: string) {
   if (pix?.[1]) return pix[1].trim().slice(0, 120);
   return undefined;
 }
+

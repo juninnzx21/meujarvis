@@ -1,0 +1,316 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "JARVIS Finance Planning",
+    "version": "1.0.0",
+    "description": "Authenticated financial planning only. Does not post bank ledger entries or initiate payments."
+  },
+  "servers": [
+    {
+      "url": "https://apijarvis.juninnzxtec.com.br/api"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/finance/planning/current": {
+      "get": {
+        "operationId": "getCurrentPlanning",
+        "responses": {
+          "200": {
+            "description": "Current snapshot and pending obligations"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
+    "/finance/planning/obligations": {
+      "get": {
+        "operationId": "listObligations",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "paid",
+                "canceled"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Obligations"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        }
+      }
+    },
+    "/finance/planning/confirm-chat": {
+      "post": {
+        "operationId": "importChatPlanning",
+        "x-openai-isConsequential": true,
+        "description": "Upsert planning records by stable sourceKey. Read existing records first; preserve known fields and statuses. Never treat expected receipts as received. Not a ledger import.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "snapshot",
+                  "obligations"
+                ],
+                "properties": {
+                  "snapshot": {
+                    "$ref": "#/components/schemas/Snapshot"
+                  },
+                  "obligations": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "$ref": "#/components/schemas/Obligation"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Imported planning records"
+          },
+          "400": {
+            "description": "Invalid input"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Conflitos de importação, nenhuma alteração"
+          }
+        }
+      }
+    },
+    "/finance/planning/preview-chat": {
+      "post": {
+        "operationId": "previewFinancePlanningImport",
+        "x-openai-isConsequential": true,
+        "description": "Upsert planning records by stable sourceKey. Read existing records first; preserve known fields and statuses. Never treat expected receipts as received. Not a ledger import.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "snapshot",
+                  "obligations"
+                ],
+                "properties": {
+                  "snapshot": {
+                    "$ref": "#/components/schemas/Snapshot"
+                  },
+                  "obligations": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "$ref": "#/components/schemas/Obligation"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Prévia de duplicidades e conflitos"
+          }
+        },
+        "summary": "Verificar conflitos antes de importar planejamento"
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Snapshot": {
+        "type": "object",
+        "required": [
+          "sourceKey",
+          "referenceDate"
+        ],
+        "properties": {
+          "sourceKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "referenceDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "bankBalance": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cashBalance": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cdbBalance": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "bankIncome": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "bankExpenses": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "grossRevenue": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "estimatedProfit": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "weeklyNeed": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "dailyGrossTarget": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "dailyNetTarget": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 5000
+          }
+        }
+      },
+      "Obligation": {
+        "type": "object",
+        "required": [
+          "sourceKey",
+          "creditor",
+          "description",
+          "amount",
+          "status"
+        ],
+        "properties": {
+          "sourceKey": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "creditor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 255
+          },
+          "amount": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "paid",
+              "canceled"
+            ]
+          },
+          "dueDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "paidAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "installmentNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "installmentTotal": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1000
+          }
+        }
+      }
+    }
+  }
+}

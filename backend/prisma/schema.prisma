@@ -229,6 +229,7 @@ model User {
   homeAssistantDevices  HomeAssistantDevice[]
   financialObligations  FinancialObligation[]
   financialSnapshots    FinancialPlanSnapshot[]
+  chatgptGrants          ChatgptGrant[]
 }
 
 model Conversation {
@@ -655,3 +656,19 @@ model DocumentChunk {
   @@unique([documentId, chunkIndex])
 }
 
+
+
+// Opaque OAuth credentials are stored only as SHA-256 digests.
+model ChatgptGrant {
+  digest      String   @id
+  userId      String
+  family      String
+  kind        String
+  scope       String
+  challenge   String?
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, family])
+  @@index([expiresAt])
+}

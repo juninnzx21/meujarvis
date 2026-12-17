@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { chatImportSchema, importChatPlanning, previewChatImport } from "../chatgpt/planning.js";
 import { z } from "zod";
 import { authMiddleware } from "../../middlewares/auth.js";
 import { validate } from "../../middlewares/validate.js";
@@ -212,6 +213,13 @@ router.get("/planning/snapshots", asyncHandler(async (req, res) => {
 router.post("/planning/import-chat", validate(planningImportSchema), asyncHandler(async (req, res) => {
   res.status(201).json(await financialPlanningService.importChatSnapshot(req.user!.id, req.body));
 }));
+router.post("/planning/preview-chat", validate(chatImportSchema), asyncHandler(async (req, res) => {
+  res.json(await previewChatImport(prisma, req.user!.id, req.body));
+}));
+router.post("/planning/confirm-chat", validate(chatImportSchema), asyncHandler(async (req, res) => {
+  const result = await importChatPlanning(req.user!.id, req.body);
+  res.status(result.status === "conflict" ? 409 : 201).json(result);
+}));
 
 router.post("/assistant", validate(z.object({ content: z.string().min(2).max(1000) })), asyncHandler(async (req, res) => {
   const result = await financialAssistantService.process(req.user!.id, req.body.content);
@@ -254,4 +262,5 @@ router.get("/reports/accounts", asyncHandler(async (req, res) => res.json({ acco
 router.get("/reports/cashflow", asyncHandler(async (req, res) => res.json({ cashflow: await financeLedgerService.cashflow(req.user!.id) })));
 
 export default router;
+
 

@@ -590,3 +590,8 @@ O instalador x64 foi reconstruído e instalado em `E:\jarvis-home-assistant\JARV
 - Logout, token expirado ou token inválido limpam a sessão protegida. A restauração só ocorre enquanto o `/api/auth/me` confirmar o JWT.
 - Desktop e frontend passaram em typecheck/build e testes; a suíte backend completa continua dependente de `DATABASE_URL` e `JWT_SECRET` locais.
 - O instalador x64 foi gerado em `desktop/release/JARVIS 2.0 Desktop Setup 2.0.0.exe` (111.311.377 bytes; SHA-256 `0561953B5AABBB48CDE1171B125A103D135FA6328F25EB6A6DEDFD506A1BF196`).
+
+
+## Integração ChatGPT financeira — candidata (2026-12-17)
+
+MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de planejamento e diagnóstico independente dos relatórios. Consulte [guia de integração](integrations/chatgpt/README.md). A publicação e a conexão de conta dependem da validação CI e da autorização do usuário. Não há dados financeiros pessoais versionados.
