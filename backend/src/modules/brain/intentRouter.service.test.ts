@@ -14,6 +14,7 @@ describe("IntentRouterService", () => {
   it("classifica perguntas de perfil como memoria pessoal", () => {
     expect(intentRouterService.classify("Quem sou eu para o JARVIS?").intent).toBe("memory.query");
     expect(intentRouterService.classify("Me descreva com base no que você sabe").intent).toBe("memory.query");
+    expect(intentRouterService.classify("O que sabe sobre min JARVIS?").intent).toBe("memory.query");
   });
 });
 
