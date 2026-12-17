@@ -590,3 +590,11 @@ O instalador x64 foi reconstruído e instalado em `E:\jarvis-home-assistant\JARV
 - Microfone: autorização temporária somente após interação explícita; o app não solicita escuta contínua, câmera ou acesso amplo ao disco. Arquivos locais seguem a política de pastas conhecidas e confirmações.
 - Instalador gerado: `desktop/release/JARVIS 2.0 Desktop Setup 2.0.0.exe` (x64), SHA-256 `75BB3D8C5EE6060105295C72B87D9B520D9125991DDD3A81A86381D472764B87`. Aplicado em `E:\jarvis-home-assistant\JARVIS-Desktop-installed` e aberto para validação.
 
+## Correção do login no navegador — 2026-12-17
+
+- Diagnóstico público: `jarvis.juninnzxtec.com.br/api/auth/login` retornava HTML do frontend, enquanto `apijarvis.juninnzxtec.com.br/api/auth/login` respondia JSON (inclusive `401` esperado para credencial inválida) e liberava CORS para o frontend.
+- Causa: o bundle de produção foi compilado com `VITE_API_URL=/api`, sobrescrevendo o fallback que já conhecia a API dedicada.
+- Correção: resolução defensiva em `frontend/src/services/api.ts`, argumento vazio no Dockerfile/Compose e teste automatizado para web público, companion e desenvolvimento local.
+- Resultado local: typecheck, 41 testes e build do frontend aprovados.
+- Estado de publicação: a correção está no PR de integração e ainda não foi implantada na VPS/Fabweb; até o deploy, a URL pública pode continuar usando o bundle antigo.
+
