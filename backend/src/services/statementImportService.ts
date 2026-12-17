@@ -78,13 +78,21 @@ async function findOrCreateDetectedAccount(userId: string, parsed: ParsedStateme
   if (account) return account;
 
   if (isBancoInter(parsed) && parsed.accountId && confirmedAccount) {
+    // A statement reports a closing balance. Start at opening balance so approved
+    // transactions reconstruct the closing balance instead of counting them twice.
+    const net = parsed.transactions.reduce((sum, item) => {
+      if (item.amount === null || item.direction === "unknown") return sum;
+      const amount = new Prisma.Decimal(item.amount).abs();
+      return item.direction === "in" ? sum.plus(amount) : sum.minus(amount);
+    }, new Prisma.Decimal(0));
+    const opening = parsed.finalBalance == null ? new Prisma.Decimal(0) : new Prisma.Decimal(parsed.finalBalance).minus(net);
     return financeLedgerService.createAccount(userId, {
       bankName: "Banco Inter",
       bankCode: "077",
       accountType: "business",
       accountName: "PJ DO INTER",
       accountNumber: normalizeAccount(parsed.accountId),
-      currentBalance: parsed.finalBalance ?? 0
+      currentBalance: opening.toFixed(2)
     });
   }
   return null;
@@ -230,8 +238,11 @@ export const statementImportService = {
 
   async updateRow(userId: string, importId: string, rowId: string, input: { status?: StatementImportRowStatus; categoryId?: string | null; description?: string; bankAccountId?: string }) {
     await prisma.statementImport.findFirstOrThrow({ where: { id: importId, userId } });
+    await prisma.statementImportRow.findFirstOrThrow({ where: { id: rowId, importId } });
+    if (input.bankAccountId) await prisma.bankAccount.findFirstOrThrow({ where: { id: input.bankAccountId, userId } });
+    if (input.categoryId) await prisma.financialCategory.findFirstOrThrow({ where: { id: input.categoryId, userId } });
     const row = await prisma.statementImportRow.update({
-      where: { id: rowId },
+      where: { id: rowId, importId },
       data: { status: input.status, categoryId: input.categoryId, description: input.description }
     });
     if (input.bankAccountId) await prisma.statementImport.update({ where: { id: importId }, data: { bankAccountId: input.bankAccountId } });
@@ -290,3 +301,4 @@ export const statementImportService = {
     return updated;
   }
 };
+

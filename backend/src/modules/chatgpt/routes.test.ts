@@ -53,3 +53,50 @@ describe("MCP financeiro", () => {
     expect((await previewChatImport(db, "user", { ...fixture, obligations: [{ ...fixture.obligations[0], status: "paid" }] })).canImport).toBe(true);
   });
 });
+
+import { createHash, randomBytes } from "node:crypto";
+import { prisma } from "../../prisma/client.js";
+import { financeLedgerService } from "../../services/financeLedgerService.js";
+import { statementImportService } from "../../services/statementImportService.js";
+
+describe("Integração real com banco de teste", () => {
+  it("rotates OAuth credentials once, restricts scope and reconstructs an OFX balance", async () => {
+    const user = await prisma.user.create({ data: { email: "finance-test-" + randomBytes(8).toString("hex") + "@example.invalid", name: "Teste", passwordHash: "not-a-login" } });
+    try {
+      const code = randomBytes(32).toString("base64url");
+      const verifier = randomBytes(32).toString("base64url");
+      await prisma.chatgptGrant.create({ data: {
+        digest: createHash("sha256").update(code).digest("hex"), userId: user.id, family: "test",
+        kind: "code", scope: "finance.read",
+        challenge: createHash("sha256").update(verifier).digest("base64url"), expiresAt: new Date(Date.now() + 120000)
+      } });
+      const body = { grant_type: "authorization_code", client_id: "https://chatgpt.com/oauth/client.json", redirect_uri: "https://chatgpt.com/connector_platform_oauth_redirect", code, code_verifier: verifier };
+      expect((await request(app).post("/api/chatgpt/token").type("form").send({ ...body, code_verifier: randomBytes(32).toString("base64url") })).status).toBe(400);
+      const exchange = await request(app).post("/api/chatgpt/token").type("form").send(body);
+      expect(exchange.status).toBe(200);
+      expect((await request(app).post("/api/chatgpt/token").type("form").send(body)).status).toBe(400);
+      const bearer = { Authorization: "Bearer " + exchange.body.access_token };
+      expect((await request(app).post("/api/chatgpt/mcp").set(bearer).send(rpc("tools/call", { name: "finance_current", arguments: {} }))).status).toBe(200);
+      expect((await request(app).post("/api/chatgpt/mcp").set(bearer).send(rpc("tools/call", { name: "finance_import_planning", arguments: { ...fixture, confirm: true } }))).status).toBe(403);
+
+      const ofx = 'OFXHEADER:100\nDATA:OFXSGML\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKACCTFROM><BANKID>077<ACCTID>12345001<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST><DTSTART>20261201<DTEND>20261202' +
+        '<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261201<TRNAMT>10.00<FITID>test-a<MEMO>Teste OFX</STMTTRN>' +
+        '<STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20261201<TRNAMT>10.00<FITID>test-b<MEMO>Teste OFX</STMTTRN>' +
+        '<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20261202<TRNAMT>-5.00<FITID>test-c<MEMO>Teste OFX</STMTTRN>' +
+        '</BANKTRANLIST><LEDGERBAL><BALAMT>115.00<DTASOF>20261202</LEDGERBAL></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>';
+      const statement = await statementImportService.upload(user.id, { fileName: "test.ofx", content: ofx, confirmedAccount: true });
+      expect(Number(statement.bankAccount?.currentBalance)).toBe(100);
+      expect(await prisma.financialTransaction.count({ where: { userId: user.id } })).toBe(0);
+      await statementImportService.approveAll(user.id, statement.id);
+      const imported = await statementImportService.importApproved(user.id, statement.id);
+      expect(imported.importedRows).toBe(3);
+      const account = await prisma.bankAccount.findUniqueOrThrow({ where: { id: statement.bankAccountId! } });
+      expect(Number(account.currentBalance)).toBe(115);
+      const dupe = await financeLedgerService.createTransaction(user.id, { bankAccountId: account.id, type: "income", direction: "in", amount: 10, date: "2026-12-01", description: "Teste OFX", transactionExternalId: "test-a" });
+      expect(dupe.status).toBe("duplicate");
+      expect(Number((await prisma.bankAccount.findUniqueOrThrow({ where: { id: account.id } })).currentBalance)).toBe(115);
+    } finally {
+      await prisma.user.delete({ where: { id: user.id } });
+    }
+  });
+});

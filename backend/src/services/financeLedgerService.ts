@@ -170,15 +170,15 @@ export const financeLedgerService = {
     return { category: null, confidence: 0.2, reason: "review" };
   },
 
-  async detectDuplicate(userId: string, bankAccountId: string, date: Date, amount: Prisma.Decimal, description: string, externalId?: string) {
+  async detectDuplicate(userId: string, bankAccountId: string, date: Date, amount: Prisma.Decimal, description: string, externalId?: string, db: Prisma.TransactionClient = prisma) {
     if (externalId) {
-      const byId = await prisma.financialTransaction.findFirst({ where: { userId, bankAccountId, transactionExternalId: externalId } });
+      const byId = await db.financialTransaction.findFirst({ where: { userId, bankAccountId, transactionExternalId: externalId } });
       if (byId) return byId;
     }
     const { start, end } = startEndOfDay(date);
     const normalized = normalizeText(description);
-    const candidates = await prisma.financialTransaction.findMany({
-      where: { userId, bankAccountId, date: { gte: start, lte: end }, amount }
+    const candidates = await db.financialTransaction.findMany({
+      where: { userId, bankAccountId, date: { gte: start, lte: end }, amount, ...(externalId ? { transactionExternalId: null } : {}) }
     });
     return candidates.find((item) => normalizeText(item.originalDescription).includes(normalized) || normalized.includes(normalizeText(item.originalDescription))) ?? null;
   },
@@ -191,9 +191,10 @@ export const financeLedgerService = {
     const direction = input.direction ?? (input.type === "income" ? "in" : "out");
     const date = input.date ? new Date(input.date) : new Date();
     if (Number.isNaN(date.getTime())) throw Object.assign(new Error("Data invalida."), { statusCode: 400 });
-    const duplicate = await this.detectDuplicate(userId, input.bankAccountId, date, amount, input.originalDescription ?? input.description, input.transactionExternalId);
-    const status = duplicate ? "duplicate" : input.status ?? "confirmed";
     const transaction = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "BankAccount" WHERE id = ${input.bankAccountId} AND "userId" = ${userId} FOR UPDATE`;
+      const duplicate = await this.detectDuplicate(userId, input.bankAccountId, date, amount, input.originalDescription ?? input.description, input.transactionExternalId, tx);
+      const status = duplicate ? "duplicate" : input.status ?? "confirmed";
       const created = await tx.financialTransaction.create({
         data: {
           userId,
@@ -220,7 +221,7 @@ export const financeLedgerService = {
       }
       return created;
     });
-    await writeSystemLog({ userId, module: "finance", action: "transaction_create", message: "Lancamento financeiro criado", metadata: { transactionId: transaction.id, type: transaction.type, direction: transaction.direction, amount: transaction.amount.toString(), status } });
+    await writeSystemLog({ userId, module: "finance", action: "transaction_create", message: "Lancamento financeiro criado", metadata: { transactionId: transaction.id, type: transaction.type, direction: transaction.direction, status: transaction.status } });
     return transaction;
   },
 
@@ -289,3 +290,4 @@ export const financeLedgerService = {
     return [...days.values()];
   }
 };
+
