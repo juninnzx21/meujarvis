@@ -31,6 +31,8 @@ Chat, voz e assistente mobile persistem o histórico em conversas do próprio us
 
 Perguntas amplas de perfil, como “o que você sabe sobre mim?” e “quem sou eu?”, entram no modo de memória pessoal: o Brain consulta o perfil completo por relevância, remove o status operacional que poderia poluir a resposta e entrega um resumo estruturado. A resposta também informa o limite correto: o JARVIS usa somente memórias, documentos e histórico salvos na própria conta; ele não possui acesso automático a todas as conversas do ChatGPT.
 
+O chat separa perguntas de tarefas e financeiro do controle local do Windows. Assim, “liste minhas tarefas” consulta as tarefas do JARVIS e “qual minha situação financeira?” consulta o resumo financeiro, enquanto somente frases com alvo claro como “abra o Codex” ou “liste arquivos da pasta Documentos” chegam ao companion Desktop.
+
 ## Fase 10 - JARVIS 100000/10
 
 - n8n proprio em Docker (`n8n` e `n8n-postgres`) com portas presas em `127.0.0.1`.
