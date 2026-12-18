@@ -1,6 +1,6 @@
 {
-  "name": "JARVIS 2.0 — Home AI",
-  "short_name": "JARVIS 2.0",
+  "name": "JARVIS 2.1 — Home AI",
+  "short_name": "JARVIS 2.1",
   "description": "Seu assistente inteligente para casa, rotina e automacoes.",
   "start_url": "/",
   "scope": "/",
@@ -8,7 +8,10 @@
   "background_color": "#020617",
   "theme_color": "#06b6d4",
   "orientation": "portrait-primary",
-  "categories": ["productivity", "utilities"],
+  "categories": [
+    "productivity",
+    "utilities"
+  ],
   "icons": [
     {
       "src": "/icons/icon-192.svg",
@@ -35,36 +38,65 @@
       "short_name": "Voz",
       "description": "Abrir o modo de voz do JARVIS.",
       "url": "/voice",
-      "icons": [{ "src": "/icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml" }]
+      "icons": [
+        {
+          "src": "/icons/icon-192.svg",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
     },
     {
       "name": "Abrir Chat",
       "short_name": "Chat",
       "description": "Conversar com o JARVIS.",
       "url": "/chat",
-      "icons": [{ "src": "/icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml" }]
+      "icons": [
+        {
+          "src": "/icons/icon-192.svg",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
     },
     {
       "name": "Nova tarefa",
       "short_name": "Tarefa",
       "description": "Abrir tarefas.",
       "url": "/tasks",
-      "icons": [{ "src": "/icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml" }]
+      "icons": [
+        {
+          "src": "/icons/icon-192.svg",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
     },
     {
       "name": "Financeiro",
       "short_name": "Financeiro",
       "description": "Abrir painel financeiro.",
       "url": "/finance",
-      "icons": [{ "src": "/icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml" }]
+      "icons": [
+        {
+          "src": "/icons/icon-192.svg",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
     },
     {
       "name": "Status",
       "short_name": "Status",
       "description": "Ver status do sistema.",
       "url": "/status",
-      "icons": [{ "src": "/icons/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml" }]
+      "icons": [
+        {
+          "src": "/icons/icon-192.svg",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
     }
   ]
 }
-
