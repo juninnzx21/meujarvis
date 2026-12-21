@@ -33,6 +33,34 @@ describe("MCP financeiro", () => {
     expect(denied.headers["www-authenticate"]).toContain("resource_metadata");
     expect((await request(app).post("/api/chatgpt/mcp").set("Origin", "https://invalid.example").send(call)).status).toBe(403);
   });
+  it("allows the same-origin authorization form without weakening CSRF protection", async () => {
+    const issuer = "https://apijarvis.juninnzxtec.com.br";
+    const client = "https://chatgpt.com/oauth/client.json";
+    const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
+    const query = {
+      client_id: client, redirect_uri: redirect, response_type: "code", state: "test-state",
+      code_challenge: "A".repeat(43), code_challenge_method: "S256",
+      resource: issuer + "/api/chatgpt/mcp", scope: "finance.read"
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({
+      client_id: client, redirect_uris: [redirect], token_endpoint_auth_methods_supported: ["none"]
+    }), { status: 200 }));
+    try {
+      const form = await request(app).get("/api/chatgpt/authorize").query(query);
+      expect(form.status).toBe(200);
+      expect(form.headers["referrer-policy"]).toBe("same-origin");
+      expect(form.headers["cache-control"]).toBe("no-store");
+      expect(form.text).toContain('action="/api/chatgpt/authorize"');
+      for (const origin of ["null", "https://invalid.example"]) {
+        expect((await request(app).post("/api/chatgpt/authorize").set("Origin", origin).type("form").send(query)).status).toBe(403);
+      }
+      expect((await request(app).post("/api/chatgpt/authorize").type("form").send(query)).status).toBe(403);
+      // Trusted origin reaches schema validation, which still demands credentials and consent.
+      expect((await request(app).post("/api/chatgpt/authorize").set("Origin", issuer).type("form").send(query)).status).toBe(400);
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
   it("rejects redirects to untrusted domains and wrong grant types", async () => {
     expect((await request(app).get("/api/chatgpt/authorize").query({ redirect_uri: "https://invalid.example" })).status).toBe(400);
     const invalid = await request(app).post("/api/chatgpt/token").type("form").send({ grant_type: "client_credentials" });
