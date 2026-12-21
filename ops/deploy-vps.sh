@@ -6,9 +6,14 @@ set -Eeuo pipefail
 # only rebuilds the images from the requested branch and swaps the containers
 # after a local health check passes.
 
-ROOT="${JARVIS_DEPLOY_ROOT:-/srv/juninnzx-recovery/deploy/jarvis-main}"
+# The live deployment checkout is the source of truth for this VPS.  Do not
+# silently fall back to the old recovery clone: a wrong root must stop before
+# any checkout, backup, migration or container operation.
+CANONICAL_ROOT="/srv/jarvis-deploy-5f80d2b"
+ROOT="${JARVIS_DEPLOY_ROOT:-$CANONICAL_ROOT}"
 BRANCH="${JARVIS_DEPLOY_BRANCH:-main}"
 EXPECTED_COMMIT="${JARVIS_DEPLOY_EXPECTED_COMMIT:-}"
+PRODUCTION_BASE_COMMIT="${JARVIS_DEPLOY_BASE_COMMIT:-5824ccbf55dc27365e8599ab1d9cdb8cab589838}"
 REPOSITORY="${JARVIS_REPOSITORY:-https://github.com/juninnzx21/meujarvis.git}"
 BACKUP_DIR="/srv/juninnzx-recovery/validation/jarvis-staging/backups"
 BACKEND="juninnzx-jarvis-staging-backend"
@@ -21,23 +26,33 @@ PREVIOUS_SUFFIX="previous-${STAMP}"
 log() { printf '[jarvis-deploy] %s\n' "$*"; }
 die() { log "ERROR: $*"; exit 1; }
 
+# These checks intentionally happen before mkdir, git fetch/reset, backup,
+# migration, image build or container changes.  The expected SHA is embedded
+# in the release script by the workflow, so sudo does not need to preserve an
+# environment variable.
+[[ "$ROOT" == "$CANONICAL_ROOT" ]] || die "unexpected deployment root: expected=$CANONICAL_ROOT actual=$ROOT"
+[[ "$BRANCH" == "main" ]] || die "deployment branch must be main"
+[[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || die "expected commit is required and must be a 40-character SHA-1"
+[[ "$PRODUCTION_BASE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || die "production base commit must be a 40-character SHA-1"
+[[ -d "$ROOT/.git" ]] || die "canonical deployment checkout is missing: $ROOT"
+
 command -v docker >/dev/null || die "docker not found"
 command -v git >/dev/null || die "git not found"
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 
 if [[ ! -d "$ROOT/.git" ]]; then
-  mkdir -p "$(dirname "$ROOT")"
-  git clone --branch "$BRANCH" --depth 1 "$REPOSITORY" "$ROOT"
+  die "canonical deployment checkout is missing: $ROOT"
 else
   git -C "$ROOT" fetch --prune origin "$BRANCH"
-  git -C "$ROOT" reset --hard "origin/$BRANCH"
 fi
+REMOTE_COMMIT="$(git -C "$ROOT" rev-parse "origin/$BRANCH")"
+[[ "$REMOTE_COMMIT" == "$EXPECTED_COMMIT" ]] || die "unexpected remote source commit: expected=$EXPECTED_COMMIT actual=$REMOTE_COMMIT"
+git -C "$ROOT" reset --hard "$EXPECTED_COMMIT"
 COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
-if [[ -n "$EXPECTED_COMMIT" ]]; then
-  [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || die "expected commit must be a 40-character SHA-1"
-  [[ "$COMMIT" == "$EXPECTED_COMMIT" ]] || die "unexpected source commit: expected=$EXPECTED_COMMIT actual=$COMMIT"
-fi
+[[ "$COMMIT" == "$EXPECTED_COMMIT" ]] || die "unexpected source commit: expected=$EXPECTED_COMMIT actual=$COMMIT"
+git -C "$ROOT" cat-file -e "$PRODUCTION_BASE_COMMIT^{commit}" || die "production base commit is not present in the checkout: $PRODUCTION_BASE_COMMIT"
+git -C "$ROOT" merge-base --is-ancestor "$PRODUCTION_BASE_COMMIT" "$COMMIT" || die "release does not contain production base commit: $PRODUCTION_BASE_COMMIT"
 log "source commit $COMMIT"
 
 [[ "$(docker inspect -f '{{.State.Running}}' "$BACKEND" 2>/dev/null || true)" == "true" ]] || die "live backend is not running"

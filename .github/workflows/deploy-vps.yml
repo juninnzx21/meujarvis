@@ -1,9 +1,18 @@
 name: Deploy JARVIS to VPS
 
 on:
-  push:
-    branches: [main]
+  # A push to main only starts CI.  Deployment is released by this workflow
+  # after that CI run reports success, so a PR or an unvalidated push cannot
+  # reach the VPS automatically.
+  workflow_run:
+    workflows: [JARVIS CI]
+    types: [completed]
   workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: 40-character commit SHA to deploy manually
+        required: true
+        type: string
 
 concurrency:
   group: jarvis-production-deploy
@@ -14,12 +23,29 @@ permissions:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
     environment: production
+    env:
+      RELEASE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.expected_commit }}
+      PRODUCTION_BASE_COMMIT: 5824ccbf55dc27365e8599ab1d9cdb8cab589838
     steps:
       - name: Checkout release
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.expected_commit }}
+
+      - name: Verify release identity and ancestry
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'expected commit is not a full SHA-1'; exit 1; }
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          git cat-file -e "$PRODUCTION_BASE_COMMIT^{commit}"
+          git merge-base --is-ancestor "$PRODUCTION_BASE_COMMIT" "$RELEASE_SHA"
 
       - name: Configure pinned SSH access
         env:
@@ -34,6 +60,20 @@ jobs:
           printf '%s\n' "$VPS_DEPLOY_KEY" > "$HOME/.ssh/jarvis_deploy"
           chmod 600 "$HOME/.ssh/jarvis_deploy"
 
+      - name: Prepare pinned deployment script
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/deploy-vps.release.sh"
+          {
+            printf '%s\n' '#!/usr/bin/env bash'
+            printf 'export JARVIS_DEPLOY_ROOT=%q\n' '/srv/jarvis-deploy-5f80d2b'
+            printf 'export JARVIS_DEPLOY_BRANCH=%q\n' 'main'
+            printf 'export JARVIS_DEPLOY_EXPECTED_COMMIT=%q\n' "$RELEASE_SHA"
+            printf 'export JARVIS_DEPLOY_BASE_COMMIT=%q\n' "$PRODUCTION_BASE_COMMIT"
+            tail -n +2 ops/deploy-vps.sh
+          } > "$release"
+          chmod 700 "$release"
+
       - name: Upload deployment script
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -42,7 +82,7 @@ jobs:
           set -euo pipefail
           test -n "$VPS_HOST" || { echo 'VPS_HOST is not configured'; exit 1; }
           test -n "$VPS_USER" || { echo 'VPS_USER is not configured'; exit 1; }
-          scp -i "$HOME/.ssh/jarvis_deploy" -o IdentitiesOnly=yes ops/deploy-vps.sh "$VPS_USER@$VPS_HOST:/home/jarvis-deploy/incoming/deploy-vps.sh"
+          scp -i "$HOME/.ssh/jarvis_deploy" -o IdentitiesOnly=yes "$RUNNER_TEMP/deploy-vps.release.sh" "$VPS_USER@$VPS_HOST:/home/jarvis-deploy/incoming/deploy-vps.sh"
 
       - name: Run verified deployment
         env:
@@ -51,4 +91,4 @@ jobs:
         run: |
           set -euo pipefail
           ssh -i "$HOME/.ssh/jarvis_deploy" -o IdentitiesOnly=yes "$VPS_USER@$VPS_HOST" \
-            "JARVIS_DEPLOY_BRANCH=main sudo -n /usr/local/sbin/jarvis-deploy-install"
+            "sudo -n /usr/local/sbin/jarvis-deploy-install"
