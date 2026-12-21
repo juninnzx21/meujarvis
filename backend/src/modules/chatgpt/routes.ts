@@ -108,8 +108,10 @@ chatgptRouter.post("/authorize", authLimit, urlencoded({ extended: false, limit:
   const parsed = session ? consent.safeParse(req.body) : login.safeParse(req.body);
   if (!parsed.success) return res.status(400).send("Solicitação inválida. Abra a conexão novamente.");
   const d = parsed.data;
-  const user = session ? await prisma.user.findUnique({ where: { id: session.sub } }) : await prisma.user.findUnique({ where: { email: d.email } });
-  if (!user || (!env.ALLOW_DEMO_LOGIN && user.email.toLowerCase() === "admin@jarvis.local") || (!session && !(await bcrypt.compare(d.password, user.passwordHash)))) {
+  const email = "email" in d ? d.email : undefined;
+  const password = "password" in d ? d.password : undefined;
+  const user = session ? await prisma.user.findUnique({ where: { id: session.sub } }) : await prisma.user.findUnique({ where: { email } });
+  if (!user || (!env.ALLOW_DEMO_LOGIN && user.email.toLowerCase() === "admin@jarvis.local") || (!session && (!password || !(await bcrypt.compare(password, user.passwordHash))))) {
     return res.status(401).send("Email ou senha inválidos. Reinicie a conexão.");
   }
   const code = opaque();
