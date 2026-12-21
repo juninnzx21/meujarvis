@@ -70,6 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(response.data.user);
     },
     logout() {
+      void api.post("/auth/logout").catch(() => undefined);
       localStorage.removeItem("jarvis_token");
       if (desktop?.isDesktop && desktop.clearSession) void desktop.clearSession().catch(() => undefined);
       setToken(null);

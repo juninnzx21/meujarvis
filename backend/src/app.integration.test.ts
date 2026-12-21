@@ -135,10 +135,18 @@ describe("JARVIS Home AI API", () => {
   it("authenticates the demo user without exposing password data", async () => {
     const login = await request(app).post("/api/auth/login").send(credentials).expect(200);
     expect(login.body.token).toEqual(expect.any(String));
+    expect(String(login.headers["set-cookie"])).toContain("jarvis_session=");
+    expect(String(login.headers["set-cookie"])).toContain("HttpOnly");
     expect(JSON.stringify(login.body)).not.toMatch(/password|passwordHash/i);
 
     const me = await request(app).get("/api/auth/me").set(auth()).expect(200);
     expect(me.body.user.email).toBe(credentials.email);
+  });
+
+  it("clears the browser session cookie on logout", async () => {
+    const logout = await request(app).post("/api/auth/logout").expect(204);
+    expect(String(logout.headers["set-cookie"])).toContain("jarvis_session=");
+    expect(String(logout.headers["set-cookie"])).toContain("Path=/");
   });
 
   it("can block demo login when production flag disables it", async () => {

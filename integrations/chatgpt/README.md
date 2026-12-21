@@ -26,3 +26,5 @@ A página de autorização usa `Referrer-Policy: same-origin`: navegadores podem
 # Sessão no navegador
 
 O login web também emite um cookie `HttpOnly` de sessão, usado somente para a tela OAuth no mesmo domínio. O fluxo exibe a conta, exige consentimento explícito e oferece cancelamento; a sessão do desktop não é compartilhada.
+
+Como o frontend e a API oficial usam subdomínios diferentes, o cliente web envia credenciais (`withCredentials`) e a API precisa manter `CORS_ORIGIN` com o domínio do frontend. O logout remove o cookie; uma sessão ausente, expirada ou inválida volta a solicitar email e senha.

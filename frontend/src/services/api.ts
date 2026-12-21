@@ -31,7 +31,10 @@ const apiBaseUrl = resolveApiBaseUrl(
 
 export const api = axios.create({
   baseURL: apiBaseUrl,
-  timeout: 20000
+  timeout: 20000,
+  // The web login is served from jarvis.juninnzxtec.com.br while the API
+  // session cookie belongs to apijarvis.juninnzxtec.com.br.
+  withCredentials: true
 });
 
 api.interceptors.request.use((config) => {
