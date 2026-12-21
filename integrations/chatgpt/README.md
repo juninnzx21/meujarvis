@@ -18,3 +18,7 @@ O acesso é exclusivo do usuário autenticado e possui escopos finance.read e fi
  
 ## Estado
 Implementação candidata a revisão. Validar CI completo e teste OAuth real no domínio de produção antes de liberar acesso; confirmação de conta e instalação do app requerem o usuário/administrador. A conexão GitHub não dá acesso às contas financeiras.
+
+### Correção do formulário OAuth (2026-12-17)
+
+A página de autorização usa `Referrer-Policy: same-origin`: navegadores podem enviar `Origin: null` em POSTs de formulário quando a política é `no-referrer`. O POST continua exigindo a origem HTTPS exata do JARVIS; não são aceitas origens nulas, ausentes ou externas. O teste de regressão cobre a política, o formulário e a rejeição de origens não autorizadas. Validação CI e publicação em produção ainda precisam ser confirmadas.
