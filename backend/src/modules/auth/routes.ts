@@ -40,7 +40,9 @@ router.post("/login", validate(credentialsSchema), asyncHandler(async (req, res)
     return res.status(401).json({ message: "Email ou senha invalidos" });
   }
   await writeSystemLog({ userId: user.id, module: "auth", action: "login", message: "Login realizado" });
-  return res.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role }, token: sign(user) });
+  const token = sign(user);
+  res.cookie("jarvis_session", token, { httpOnly: true, sameSite: "lax", secure: env.NODE_ENV === "production", maxAge: 8 * 60 * 60 * 1000, path: "/" });
+  return res.json({ user: { id: user.id, name: user.name, email: user.email, role: user.role }, token });
 }));
 
 router.get("/me", authMiddleware, asyncHandler(async (req, res) => {
