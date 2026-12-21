@@ -651,3 +651,6 @@ MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de plane
 ### Correção do formulário OAuth (2026-12-17)
 
 A página de autorização usa `Referrer-Policy: same-origin`: navegadores podem enviar `Origin: null` em POSTs de formulário quando a política é `no-referrer`. O POST continua exigindo a origem HTTPS exata do JARVIS; não são aceitas origens nulas, ausentes ou externas. O teste de regressão cobre a política, o formulário e a rejeição de origens não autorizadas. Validação CI e publicação em produção ainda precisam ser confirmadas.
+# Validação desta alteração
+
+Typecheck/validate pendentes porque as dependências locais (`node_modules`) não estão instaladas neste worktree. Nenhuma configuração de produção foi alterada.
