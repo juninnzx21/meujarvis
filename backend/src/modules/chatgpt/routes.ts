@@ -73,7 +73,7 @@ chatgptRouter.get("/authorize", authLimit, asyncHandler(async (req, res) => {
   }
   const d = parsed.data;
   const fields = Object.entries(d).filter(([, v]) => typeof v === "string").map(([k, v]) => '<input type="hidden" name="' + escape(k) + '" value="' + escape(String(v)) + '">').join("");
-  res.set("Referrer-Policy", "no-referrer").type("html").send(
+  res.set("Referrer-Policy", "same-origin").type("html").send(
     '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Autorizar ChatGPT · JARVIS</title>' +
     '<h1>Conectar ChatGPT ao JARVIS</h1><p>Autorize apenas sua conta financeira. A conexão não terá acesso administrativo, WhatsApp, senhas ou automações.</p>' +
     '<p>Permissões: ' + escape(d.scope) + '. Leitura e importação de planejamento; não realiza pagamentos nem importa extratos automaticamente.</p>' +
