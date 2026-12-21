@@ -8,6 +8,7 @@ set -Eeuo pipefail
 
 ROOT="${JARVIS_DEPLOY_ROOT:-/srv/juninnzx-recovery/deploy/jarvis-main}"
 BRANCH="${JARVIS_DEPLOY_BRANCH:-main}"
+EXPECTED_COMMIT="${JARVIS_DEPLOY_EXPECTED_COMMIT:-}"
 REPOSITORY="${JARVIS_REPOSITORY:-https://github.com/juninnzx21/meujarvis.git}"
 BACKUP_DIR="/srv/juninnzx-recovery/validation/jarvis-staging/backups"
 BACKEND="juninnzx-jarvis-staging-backend"
@@ -33,6 +34,10 @@ else
   git -C "$ROOT" reset --hard "origin/$BRANCH"
 fi
 COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
+if [[ -n "$EXPECTED_COMMIT" ]]; then
+  [[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || die "expected commit must be a 40-character SHA-1"
+  [[ "$COMMIT" == "$EXPECTED_COMMIT" ]] || die "unexpected source commit: expected=$EXPECTED_COMMIT actual=$COMMIT"
+fi
 log "source commit $COMMIT"
 
 [[ "$(docker inspect -f '{{.State.Running}}' "$BACKEND" 2>/dev/null || true)" == "true" ]] || die "live backend is not running"
