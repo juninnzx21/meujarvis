@@ -179,7 +179,10 @@ describe("JARVIS Home AI API", () => {
       .send({ content: "Olá Jarvis, qual o status do sistema?" })
       .expect(200);
 
-    expect(chat.body.reply).toContain("Status do sistema");
+    expect(chat.body.reply).toContain("Status atual do JARVIS");
+    expect(chat.body.reply).toContain("Aplicação:");
+    expect(chat.body.reply).toContain("Banco de dados:");
+    expect(chat.body.reply).toContain("A consulta apenas verificou o status");
     expect(chat.body.conversation.id).toEqual(expect.any(String));
 
     const detail = await request(app).get(`/api/chat/conversations/${chat.body.conversation.id}`).set(auth()).expect(200);
