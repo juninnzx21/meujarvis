@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import express from "express";
+import jwt from "jsonwebtoken";
 import { chatgptRouter, oauthDiscovery } from "./routes.js";
 import { chatImportSchema, previewChatImport } from "./planning.js";
 import { Prisma } from "@prisma/client";
+import { env } from "../../config/env.js";
 
 const app = express();
 app.use(express.json());
@@ -51,12 +53,35 @@ describe("MCP financeiro", () => {
       expect(form.headers["referrer-policy"]).toBe("same-origin");
       expect(form.headers["cache-control"]).toBe("no-store");
       expect(form.text).toContain('action="/api/chatgpt/authorize"');
+      expect(form.text).toContain('name="password"');
       for (const origin of ["null", "https://invalid.example"]) {
         expect((await request(app).post("/api/chatgpt/authorize").set("Origin", origin).type("form").send(query)).status).toBe(403);
       }
       expect((await request(app).post("/api/chatgpt/authorize").type("form").send(query)).status).toBe(403);
       // Trusted origin reaches schema validation, which still demands credentials and consent.
       expect((await request(app).post("/api/chatgpt/authorize").set("Origin", issuer).type("form").send(query)).status).toBe(400);
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+  it("shows the logged-in JARVIS account and an authorization button", async () => {
+    const client = "https://chatgpt.com/oauth/client.json";
+    const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
+    const query = {
+      client_id: client, redirect_uri: redirect, response_type: "code", state: "session-state",
+      code_challenge: "B".repeat(43), code_challenge_method: "S256", scope: "finance.read"
+    };
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({
+      client_id: client, redirect_uris: [redirect], token_endpoint_auth_methods_supported: ["none"]
+    }), { status: 200 }));
+    const session = jwt.sign({ sub: "logged-user", email: "junior@example.test", name: "Junior", role: "user" }, env.JWT_SECRET);
+    try {
+      const form = await request(app).get("/api/chatgpt/authorize").set("Cookie", `jarvis_session=${session}`).query(query);
+      expect(form.status).toBe(200);
+      expect(form.text).toContain("Conta JARVIS:");
+      expect(form.text).toContain("junior@example.test");
+      expect(form.text).toContain(">Autorizar</button>");
+      expect(form.text).not.toContain('name="password"');
     } finally {
       fetchMock.mockRestore();
     }

@@ -602,3 +602,11 @@ A página de autorização usa `Referrer-Policy: same-origin`: navegadores podem
 # Estado OAuth ChatGPT
 
 Implementado fluxo de consentimento por sessão web, login de fallback e cancelamento com retorno seguro ao redirect do ChatGPT. Validação de produção não foi executada nem houve deploy.
+
+## Revisão adicional do OAuth por sessão web
+
+- Corrigido o typecheck do fluxo `/api/chatgpt/authorize`, separando as validações de consentimento com sessão e login sem sessão.
+- Login e cadastro agora definem o cookie HttpOnly `jarvis_session`; logout o limpa explicitamente.
+- O frontend envia cookies à API com `withCredentials`, necessário para `jarvis.juninnzxtec.com.br` e `apijarvis.juninnzxtec.com.br`.
+- Testes cobrem a identificação da conta logada, a exibição do fallback de login, a rejeição de origens não confiáveis e a limpeza do cookie.
+- Esta revisão permanece apenas na branch; produção não foi alterada.

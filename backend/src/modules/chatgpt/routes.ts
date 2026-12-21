@@ -105,14 +105,25 @@ chatgptRouter.post("/authorize", authLimit, urlencoded({ extended: false, limit:
     const target = new URL(REDIRECT); target.searchParams.set("error", "access_denied"); target.searchParams.set("error_description", "Autorização cancelada"); target.searchParams.set("state", base.data.state); return res.redirect(303, target.toString());
   }
   const session = sessionUser(req);
-  const parsed = session ? consent.safeParse(req.body) : login.safeParse(req.body);
-  if (!parsed.success) return res.status(400).send("Solicitação inválida. Abra a conexão novamente.");
-  const d = parsed.data;
-  const email = "email" in d ? d.email : undefined;
-  const password = "password" in d ? d.password : undefined;
-  const user = session ? await prisma.user.findUnique({ where: { id: session.sub } }) : await prisma.user.findUnique({ where: { email } });
-  if (!user || (!env.ALLOW_DEMO_LOGIN && user.email.toLowerCase() === "admin@jarvis.local") || (!session && (!password || !(await bcrypt.compare(password, user.passwordHash))))) {
-    return res.status(401).send("Email ou senha inválidos. Reinicie a conexão.");
+  let d: z.infer<typeof authorization>;
+  let user;
+  if (session) {
+    const parsed = consent.safeParse(req.body);
+    if (!parsed.success) return res.status(400).send("Solicitação inválida. Abra a conexão novamente.");
+    d = parsed.data;
+    user = await prisma.user.findUnique({ where: { id: session.sub } });
+    if (!user || (!env.ALLOW_DEMO_LOGIN && user.email.toLowerCase() === "admin@jarvis.local")) {
+      return res.status(401).send("Sessão inválida. Entre novamente no JARVIS.");
+    }
+  } else {
+    const parsed = login.safeParse(req.body);
+    if (!parsed.success) return res.status(400).send("Solicitação inválida. Abra a conexão novamente.");
+    const credentials = parsed.data;
+    d = credentials;
+    user = await prisma.user.findUnique({ where: { email: credentials.email } });
+    if (!user || (!env.ALLOW_DEMO_LOGIN && user.email.toLowerCase() === "admin@jarvis.local") || !(await bcrypt.compare(credentials.password, user?.passwordHash ?? ""))) {
+      return res.status(401).send("Email ou senha inválidos. Reinicie a conexão.");
+    }
   }
   const code = opaque();
   await prisma.chatgptGrant.create({ data: { digest: digest(code), userId: user.id,

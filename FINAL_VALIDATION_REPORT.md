@@ -654,3 +654,10 @@ A página de autorização usa `Referrer-Policy: same-origin`: navegadores podem
 # Validação desta alteração
 
 Typecheck/validate pendentes porque as dependências locais (`node_modules`) não estão instaladas neste worktree. Nenhuma configuração de produção foi alterada.
+
+## Revisão da autorização ChatGPT por sessão web
+
+- Corrigidos os erros de TypeScript introduzidos no fluxo de autorização da branch.
+- A sessão web agora é transportada por cookie HttpOnly entre frontend e API; logout remove o cookie.
+- A tela OAuth exibe a conta JARVIS identificada e o botão de autorização quando a sessão é válida; sem sessão, exige login e consentimento.
+- Foram adicionados testes de identidade da sessão, fallback de login e logout. Nenhum deploy, credencial ou configuração de produção foi alterado nesta rodada.

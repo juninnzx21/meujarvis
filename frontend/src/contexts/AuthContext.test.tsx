@@ -39,6 +39,7 @@ describe("AuthContext", () => {
       clearSession
     };
     apiGet.mockResolvedValue({ data: { user: { id: "u1", name: "Junior", email: "junior@example.test", role: "admin" } } });
+    apiPost.mockResolvedValue({ data: {} });
 
     render(<AuthProvider><Probe /></AuthProvider>);
 
@@ -49,6 +50,7 @@ describe("AuthContext", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Sair" }));
     await waitFor(() => expect(clearSession).toHaveBeenCalledOnce());
+    expect(apiPost).toHaveBeenCalledWith("/auth/logout");
     expect(screen.getByTestId("user")).toHaveTextContent("sem usuario");
   });
 

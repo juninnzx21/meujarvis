@@ -349,3 +349,5 @@ A página de autorização usa `Referrer-Policy: same-origin`: navegadores podem
 # OAuth no navegador
 
 A autorização ChatGPT pode identificar a sessão web por cookie HttpOnly; o desktop continua isolado. Consentimento, validação de origem e PKCE permanecem obrigatórios.
+
+O cliente Axios usa `withCredentials` para que o login servido pelo frontend e a API em subdomínios diferentes compartilhem o cookie de sessão. Login e cadastro definem `jarvis_session`; `POST /api/auth/logout` o remove. O endpoint OAuth valida o JWT do cookie e consulta o usuário no banco antes de omitir os campos de senha; cookie ausente, inválido, expirado ou usuário inexistente cai no login de fallback.

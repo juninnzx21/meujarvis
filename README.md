@@ -541,3 +541,7 @@ A página de autorização usa `Referrer-Policy: same-origin`: navegadores podem
 # Atualização OAuth ChatGPT
 
 O fluxo de autorização usa a sessão web HttpOnly quando disponível e solicita login quando ela está ausente ou expirada.
+
+### Revisão de sessão web e fallback OAuth
+
+O login web envia a sessão HttpOnly com `withCredentials` para a API entre subdomínios; o cadastro também inicia essa sessão. O logout revoga o cookie no servidor. Na autorização, uma sessão válida mostra a conta identificada e apenas o consentimento; sem sessão válida, o formulário exige email e senha antes do consentimento. O fluxo continua limitado ao cliente ChatGPT oficial, origem HTTPS do JARVIS e PKCE.
