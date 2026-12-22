@@ -66,12 +66,6 @@ O health full expoe somente status operacional e modelo, nunca a chave.
 
 `memorySearchService` faz busca relevante por termos normalizados e tags. Pgvector esta planejado para memoria semantica futura sem ser dependencia obrigatoria da versao atual.
 
-Perguntas de perfil amplo são tratadas pelo `ContextBuilderService` como consultas de memória pessoal. Nesse caso, ele prioriza as memórias de maior importância, não mistura o health antigo da aplicação ao perfil e o fallback local sintetiza títulos e conteúdos sem depender de um provedor externo. O Brain informa explicitamente que conversas do ChatGPT só entram no contexto se tiverem sido salvas/importadas na conta.
-
-O `desktopCommandService` aplica uma segunda barreira no frontend: perguntas normais não são entregues ao parser local. Intenções de tarefas e financeiro seguem para o Brain e recebem resposta formatada mesmo quando OpenAI/Gemini estão ausentes; apenas comandos com alvo explícito no computador são encaminhados ao companion.
-
-O roteador também diferencia `daily.summary`, consulta de tarefas de hoje, `finance.statement.import` e consulta de status do Home Assistant. Cada uma usa apenas as ferramentas internas necessárias e o fallback local apresenta uma resposta própria para o domínio.
-
 ## Voz
 
 A pagina Voz usa Web Speech API quando disponivel, envia transcricao para `POST /api/voice/process`, le resposta com `SpeechSynthesis`, mostra historico e aviso de privacidade. Cada turno é persistido e reutiliza a conversa autorizada do usuário. A opcao visivel de conversa com consentimento reativa o microfone depois da resposta falada; sem essa opcao, cada captura exige clique. Wake word "Ei Jarvis" fica apenas planejada.
@@ -82,6 +76,8 @@ A pagina Voz usa Web Speech API quando disponivel, envia transcricao para `POST 
 - n8n teste: `POST /api/n8n/test` envia payload seguro e grava logs redigidos.
 - WhatsApp: `WhatsAppService` usa Evolution API, exige confirmacao para envio, valida telefone e nao faz disparo em massa.
 - WhatsApp webhook: auto reply ignora mensagens do proprio JARVIS e grupos para reduzir risco de loop.
+- Mensagens de relatório são formatadas por tipo, com resumo, alertas e próximos passos; o texto enviado não inclui conteúdo bruto de tarefas, credenciais ou payloads.
+- Relatorios WhatsApp: `POST /api/reports/:kind/whatsapp` exige `confirmed=true`, usa o ultimo inbound do proprio usuario como destino quando nenhum telefone e informado e envia somente um resumo redigido. Pedidos com `ei jarvis` no webhook seguem o mesmo caminho automaticamente.
 - Evolution manager: `modules/whatsapp/evolutionManagerService.ts` gerencia conexao pelo painel, normaliza QR Code/pairing code, normaliza estado de conexao, tenta endpoints alternativos da Evolution e retorna `manual_action_required` quando a versao nao suportar automacao.
 - WhatsApp QR flow: `/api/whatsapp/evolution/*` expoe rotas admin protegidas para status, instancia, QR, polling de conexao, logout/restart, reset seguro e configuracao de webhook sem retornar API key real.
 - Reset Evolution: o reset de instancia exige confirmacao textual `RESETAR EVOLUTION`, tenta logout/delete por endpoints conhecidos e retorna `manual_action_required` quando a versao da Evolution nao permite automacao.
@@ -102,6 +98,7 @@ A pagina Voz usa Web Speech API quando disponivel, envia transcricao para `POST 
 - `writeSystemLog` tambem redige metadata antes de persistir no banco.
 - Middleware global nao vaza stack em producao.
 - Shell arbitrario, acoes destrutivas, spam e dispositivos criticos sem confirmacao sao bloqueados.
+- No companion Windows, o JWT da sessão é criptografado com `safeStorage`/DPAPI e acessado pelo renderer somente via IPC com validação de origem. Logout e tokens expirados removem o arquivo protegido; o renderer não persiste credenciais em texto claro como mecanismo de restauração.
 
 ## Banco de dados
 
@@ -163,7 +160,8 @@ As memorias cobrem identidade, stack, preferencias de resposta, validacao, promp
 - `financeLedgerService`: contas bancarias, categorias, regras, lancamentos, saldos, duplicatas e relatorios.
 - `statementImportService`: upload seguro, armazenamento temporario em `backend/storage/imports`, parser CSV/OFX/TXT e revisao obrigatoria.
 - `financialAssistantService`: fluxo multi-etapa para lancamentos financeiros via chat, com coleta de dados faltantes e confirmacao antes de salvar.
-- Modelos Prisma: `BankAccount`, `FinancialCategory`, `FinancialTransaction`, `StatementImport`, `StatementImportRow`, `FinancialRule` e `AssistantDraftAction`.
+- `financialPlanningService`: obrigações e snapshots financeiros importados de conversas, com `sourceKey` idempotente e sem alterar transações confirmadas.
+- Modelos Prisma: `BankAccount`, `FinancialCategory`, `FinancialTransaction`, `StatementImport`, `StatementImportRow`, `FinancialRule`, `AssistantDraftAction`, `FinancialObligation` e `FinancialPlanSnapshot`.
 - Frontend: `/finance`, `/finance/accounts`, `/finance/transactions`, `/finance/categories`, `/finance/import`, `/finance/import/:id/review` e `/finance/reports`.
 - Segurança: extratos nao sao versionados, nao sao enviados para IA externa por padrao, logs recebem apenas metadados resumidos/redigidos e nenhuma importacao grava transacoes sem aprovacao.
 
@@ -331,7 +329,20 @@ O mesmo módulo cria uma janela transparente, sem moldura e sempre no topo para 
 
 O companion empacota `frontend/dist` em `renderer-dist` e serve essa cópia por uma porta HTTP local em `127.0.0.1`, evitando que a interface principal seja um webview do domínio público. O renderer identifica o bridge nativo e usa a API oficial HTTPS. `trustedSender` aceita somente a origem local criada pelo próprio processo ou o domínio oficial; a permissão de mídia continua restrita a áudio e a uma autorização temporária disparada pelo usuário.
 
-## Resolução da API no login web
+## Dívidas recebidas pelo WhatsApp
 
-`resolveApiBaseUrl` distingue três cenários: o companion Electron pode usar `/api` através do proxy local; o desenvolvimento local pode usar `/api`; e o navegador em `jarvis.juninnzxtec.com.br` sempre usa `https://apijarvis.juninnzxtec.com.br/api`. Mesmo que um build antigo injete `VITE_API_URL=/api`, a origem pública dedicada prevalece. Isso evita que a tentativa de login receba o HTML do frontend no lugar da resposta JSON de `/auth/login`.
+O `financeIntegrationService` identifica pedidos de dívida antes do parser de entradas e saídas. O planejamento nativo agora aceita obrigações em `FinancialObligation` e snapshots em `FinancialPlanSnapshot` pela rota autenticada `POST /api/finance/planning/import-chat`; o JARVIS não cria uma transação bancária confirmada para uma previsão ou dívida. O `sourceKey` impede duplicação quando o mesmo resumo da conversa é reenviado.
 
+## Voz e comandos locais
+
+`desktopCommandService` classifica a intenção local antes de exigir `localControl`, mantendo o fallback de perguntas para `/voice/process`. `speechRecognitionService` captura falhas síncronas de `start()` e diferencia bloqueios do microfone de bloqueios do serviço. `JarvisFloatingAssistant` e `VoicePage` desligam o modo de conversa e param a captura quando o reconhecimento falha, preservando a solicitação opt-in do microfone.
+
+
+
+## Integração ChatGPT financeira — candidata (2026-12-17)
+
+MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de planejamento e diagnóstico independente dos relatórios. Consulte [guia de integração](integrations/chatgpt/README.md). A publicação e a conexão de conta dependem da validação CI e da autorização do usuário. Não há dados financeiros pessoais versionados.
+
+### Correção do formulário OAuth (2026-12-17)
+
+A página de autorização usa `Referrer-Policy: same-origin`: navegadores podem enviar `Origin: null` em POSTs de formulário quando a política é `no-referrer`. O POST continua exigindo a origem HTTPS exata do JARVIS; não são aceitas origens nulas, ausentes ou externas. O teste de regressão cobre a política, o formulário e a rejeição de origens não autorizadas. Validação CI e publicação em produção ainda precisam ser confirmadas.

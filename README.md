@@ -29,12 +29,6 @@ Base full stack para um assistente pessoal inteligente com painel web, chat com 
 
 Chat, voz e assistente mobile persistem o histórico em conversas do próprio usuário e enviam até 8 mensagens recentes à IA (com limite de 3.000 caracteres por mensagem). O Brain inclui esse contexto tanto nas chamadas normais aos provedores quanto na busca grounded do Gemini, e reconhece perguntas curtas de continuação para manter a pesquisa no mesmo assunto. O WhatsApp mantém uma conversa por usuário e remetente, sempre respeitando a exigência `ei jarvis` e a configuração de resposta automática. No modo Voz, a escuta volta a iniciar depois da resposta apenas se a opção de conversa com consentimento estiver ativa; cada sessão continua começando por clique explícito.
 
-Perguntas amplas de perfil, como “o que você sabe sobre mim?” e “quem sou eu?”, entram no modo de memória pessoal: o Brain consulta o perfil completo por relevância, remove o status operacional que poderia poluir a resposta e entrega um resumo estruturado. A resposta também informa o limite correto: o JARVIS usa somente memórias, documentos e histórico salvos na própria conta; ele não possui acesso automático a todas as conversas do ChatGPT.
-
-O chat separa perguntas de tarefas e financeiro do controle local do Windows. Assim, “liste minhas tarefas” consulta as tarefas do JARVIS e “qual minha situação financeira?” consulta o resumo financeiro, enquanto somente frases com alvo claro como “abra o Codex” ou “liste arquivos da pasta Documentos” chegam ao companion Desktop.
-
-Os atalhos do JARVIS Mobile também usam intenções dedicadas: resumo do dia, tarefas de hoje, status da casa e importação de extrato recebem respostas específicas, sem despejar objetos técnicos ou executar ações silenciosas.
-
 ## Fase 10 - JARVIS 100000/10
 
 - n8n proprio em Docker (`n8n` e `n8n-postgres`) com portas presas em `127.0.0.1`.
@@ -90,6 +84,14 @@ O frontend nunca recebe a API key real. O WhatsApp continua exigindo `ei jarvis`
 
 Quando o manager da Evolution travar ao deletar uma instancia ou deixar de sincronizar mensagens, a tela `/whatsapp` possui `Reset seguro da Evolution`. A acao exige digitar `RESETAR EVOLUTION`, tenta logout/delete por endpoints conhecidos da Evolution e mostra `manual_action_required` se a versao da API exigir limpeza manual no manager. Nenhuma API key real volta para o frontend.
 
+### Mensagens mais claras no WhatsApp
+
+Os relatórios enviados pelo JARVIS usam títulos curtos, emojis discretos, blocos de resumo, alertas e próximos passos. A mensagem mostra o estado das integrações em linguagem humana e mantém os detalhes sensíveis no painel.
+
+### Relatorios pelo WhatsApp
+
+Cada cartao de `/reports` possui um envio explicito para o ultimo numero que falou com o JARVIS. O backend tambem reconhece pedidos como `ei jarvis resumo do dia` e `ei jarvis relatorio de pendencias` no webhook oficial e devolve um resumo curto pelo mesmo numero. O envio exige confirmacao no painel, mantem a frase `ei jarvis`, registra apenas o numero mascarado e nunca envia payloads brutos, tarefas completas ou credenciais.
+
 ## Fase Mobile/PWA
 
 O frontend possui PWA instalavel com manifest, service worker seguro, icones, atalhos e tela `/mobile-assistant`.
@@ -121,6 +123,8 @@ O login de demonstração só deve ser usado em desenvolvimento. Em produção, 
 ## JARVIS Desktop nativo
 
 O companion Windows abre a interface React empacotada localmente dentro do Electron. A janela não depende do site público para renderizar: um servidor HTTP local temporário serve o `renderer-dist` e a API continua sendo acessada somente por HTTPS. O programa usa instância única, bandeja e botão flutuante. O microfone é solicitado apenas após o clique explícito em ativar voz; operações locais continuam limitadas à política segura e às confirmações do Windows.
+
+Após o primeiro login, o companion guarda somente o JWT da sessão em um arquivo protegido pelo `safeStorage` do Electron (DPAPI no Windows). Assim, reiniciar o JARVIS ou o computador restaura a sessão sem pedir login novamente, desde que o token ainda esteja válido. O logout remove a sessão protegida; um token expirado ou inválido também é apagado automaticamente. O token nunca é exibido, gravado em logs ou enviado para fora da API oficial.
 
 ## Fase 7 - Financeiro inteligente
 
@@ -517,9 +521,20 @@ O teste do Brain também confirmou a memória própria local (`local_mock`, mode
 
 O companion nativo registra o início automático por usuário (`electron.app.JARVIS 2.0 Desktop`) e inicia oculto na bandeja com `--jarvis-start-hidden`. Um botão circular JARVIS fica sempre visível no canto inferior direito e abre a janela principal; o atalho global `Ctrl+Shift+J` continua disponível. A instalação recomendada fica em um disco com espaço disponível; o instalador publicado é acompanhado pelo arquivo SHA-256 em `frontend/public/downloads/`.
 
-### Correção de login no navegador — 2026-12-17
+### WhatsApp e dívidas
 
-O frontend público não deve enviar `POST /api/auth/login` para `jarvis.juninnzxtec.com.br`: esse host serve somente os arquivos estáticos e devolve HTML nessa rota. A API oficial é `https://apijarvis.juninnzxtec.com.br/api`. `frontend/src/services/api.ts` agora corrige defensivamente um build que tenha herdado `VITE_API_URL=/api`, mantendo `/api` apenas para o proxy local do companion e para desenvolvimento. O Docker Compose e o Dockerfile deixam o argumento vazio por padrão, evitando repetir a configuração incorreta.
+Mensagens que mencionam dívida, cobrança ou contas a pagar recebem uma resposta explícita e segura. O JARVIS não converte uma dívida automaticamente em entrada ou saída: solicita credor, valor, vencimento e parcelas enquanto o Controle Financeiro não oferecer uma rota própria para dívidas.
 
-Validação: frontend com typecheck, 41 testes e build aprovados. Esta correção está preparada no PR de integração; o site público continua na versão anterior até o merge e o deploy da imagem/artefatos.
+### Voz e resposta no companion — 2026-12-14
 
+Perguntas comuns digitadas ou faladas seguem para o Brain mesmo quando a permissão de controle local ainda está pendente; somente comandos explícitos de abrir, executar, listar ou alterar o PC solicitam essa permissão. Erros de `SpeechRecognition`, inclusive `service-not-allowed` e falhas síncronas de inicialização, encerram o modo de conversa e devolvem o botão para “Ativar conversa por voz”, evitando o estado preso em “Pausar microfone”.
+
+
+
+## Integração ChatGPT financeira — candidata (2026-12-17)
+
+MCP OAuth/PKCE com escopo financeiro, prévia/confirmacão transacional de planejamento e diagnóstico independente dos relatórios. Consulte [guia de integração](integrations/chatgpt/README.md). A publicação e a conexão de conta dependem da validação CI e da autorização do usuário. Não há dados financeiros pessoais versionados.
+
+### Correção do formulário OAuth (2026-12-17)
+
+A página de autorização usa `Referrer-Policy: same-origin`: navegadores podem enviar `Origin: null` em POSTs de formulário quando a política é `no-referrer`. O POST continua exigindo a origem HTTPS exata do JARVIS; não são aceitas origens nulas, ausentes ou externas. O teste de regressão cobre a política, o formulário e a rejeição de origens não autorizadas. Validação CI e publicação em produção ainda precisam ser confirmadas.
