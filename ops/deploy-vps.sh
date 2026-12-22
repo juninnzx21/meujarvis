@@ -89,6 +89,18 @@ if [[ -n "${JARVIS_APP_VERSION:-}" ]]; then
   sed -i '/^APP_VERSION=/d' "$ENV_FILE"
   printf 'APP_VERSION=%s\n' "$JARVIS_APP_VERSION" >> "$ENV_FILE"
 fi
+# Keep the webhook secret outside Git and outside the live container's
+# inspectable command line. The operator provisions this root-owned file once;
+# every release reuses it without exposing the value in CI logs or source.
+WEBHOOK_SECRET_FILE="${JARVIS_WEBHOOK_SECRET_FILE:-/srv/juninnzx-recovery/validation/jarvis-staging/secrets/jarvis-webhook.env}"
+if [[ -f "$WEBHOOK_SECRET_FILE" ]]; then
+  [[ "$(stat -c '%a' "$WEBHOOK_SECRET_FILE")" == "600" ]] || die "webhook secret file must be mode 600"
+  grep -Eq '^EVOLUTION_WEBHOOK_SECRET=.+$' "$WEBHOOK_SECRET_FILE" || die "webhook secret file is missing EVOLUTION_WEBHOOK_SECRET"
+  sed -i '/^EVOLUTION_WEBHOOK_SECRET=/d' "$ENV_FILE"
+  cat "$WEBHOOK_SECRET_FILE" >> "$ENV_FILE"
+else
+  die "webhook secret file is missing: $WEBHOOK_SECRET_FILE"
+fi
 
 clear_non_live_db_clients() {
   # The live backend is pinned to .3 on the staging network. Other clients
