@@ -44,7 +44,10 @@ chmod 700 "$BACKUP_DIR"
 if [[ ! -d "$ROOT/.git" ]]; then
   die "canonical deployment checkout is missing: $ROOT"
 else
-  git -C "$ROOT" fetch --prune origin "$BRANCH"
+  # Update the remote-tracking ref explicitly. A plain `git fetch origin main`
+  # may leave only FETCH_HEAD in this checkout, while the release gate below
+  # intentionally reads origin/main.
+  git -C "$ROOT" fetch --prune origin "$BRANCH:refs/remotes/origin/$BRANCH"
 fi
 REMOTE_COMMIT="$(git -C "$ROOT" rev-parse "origin/$BRANCH")"
 [[ "$REMOTE_COMMIT" == "$EXPECTED_COMMIT" ]] || die "unexpected remote source commit: expected=$EXPECTED_COMMIT actual=$REMOTE_COMMIT"
