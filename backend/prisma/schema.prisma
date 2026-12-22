@@ -401,6 +401,7 @@ model HomeAssistantDevice {
 
 model WhatsAppMessage {
   id         String            @id @default(cuid())
+  messageId  String?           @unique
   userId     String?
   phone      String
   direction  WhatsAppDirection

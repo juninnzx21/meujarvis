@@ -14,6 +14,7 @@ const booleanFromEnv = z.preprocess((value) => {
 
 const trimmedString = z.preprocess((value) => (typeof value === "string" ? value.trim() : value), z.string());
 const optionalTrimmedString = z.preprocess((value) => (typeof value === "string" ? value.trim() : value), z.string().optional().default(""));
+const webhookSecret = z.preprocess((value) => (typeof value === "string" ? value.trim() : value), z.string().default(process.env.NODE_ENV === "test" ? "test-webhook-secret" : ""));
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -32,6 +33,7 @@ const envSchema = z.object({
   EVOLUTION_API_URL: optionalTrimmedString,
   EVOLUTION_API_KEY: optionalTrimmedString,
   EVOLUTION_INSTANCE: optionalTrimmedString,
+  EVOLUTION_WEBHOOK_SECRET: webhookSecret,
   WHATSAPP_AUTO_REPLY: booleanFromEnv.default(false),
   HOME_ASSISTANT_URL: optionalTrimmedString,
   HOME_ASSISTANT_TOKEN: optionalTrimmedString,

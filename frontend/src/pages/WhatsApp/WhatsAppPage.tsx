@@ -27,6 +27,8 @@ export function WhatsAppPage() {
   const [status, setStatus] = useState<any>({});
   const [evolution, setEvolution] = useState<EvolutionState>({});
   const [config, setConfig] = useState({ apiUrl: "", apiKey: "", instance: "", autoReply: false });
+  const [authorizedPhone, setAuthorizedPhone] = useState("");
+  const [authorizedSender, setAuthorizedSender] = useState<{ configured?: boolean; phoneMasked?: string }>({});
   const [phone, setPhone] = useState("");
   const [content, setContent] = useState("ei jarvis status do sistema");
   const [message, setMessage] = useState("");
@@ -44,13 +46,15 @@ export function WhatsAppPage() {
   const reservedInstance = isReservedInstance(config.instance);
 
   async function load() {
-    const [statusRes, configRes, evolutionRes] = await Promise.all([
+    const [statusRes, configRes, evolutionRes, authorizedRes] = await Promise.all([
       api.get("/whatsapp/status"),
       api.get("/whatsapp/config"),
-      api.get("/whatsapp/evolution/status")
+      api.get("/whatsapp/evolution/status"),
+      api.get("/whatsapp/authorized-sender")
     ]);
     setStatus(statusRes.data);
     setEvolution(evolutionRes.data);
+    setAuthorizedSender(authorizedRes.data || {});
     setConfig({
       apiUrl: configRes.data.apiUrl || "",
       apiKey: "",
@@ -89,7 +93,25 @@ export function WhatsAppPage() {
       setStatus(res.data);
       setEvolution({});
       setConfig({ apiUrl: "", apiKey: "", instance: "", autoReply: false });
+      setAuthorizedPhone("");
+      setAuthorizedSender({});
       setMessage("Configuracao removida.");
+    } catch (error) {
+      setMessage(friendlyError(error));
+    }
+  }
+
+  async function authorizeSender() {
+    const cleanPhone = authorizedPhone.replace(/\D/g, "");
+    if (!/^\d{10,15}$/.test(cleanPhone)) {
+      setMessage("Informe o numero autorizado com DDI, somente digitos, entre 10 e 15 caracteres.");
+      return;
+    }
+    try {
+      const res = await api.put("/whatsapp/authorized-sender", { phone: cleanPhone, confirmed: true });
+      setAuthorizedSender({ configured: res.data.configured ?? true, phoneMasked: res.data.phoneMasked });
+      setAuthorizedPhone("");
+      setMessage("Remetente autorizado com seguranca. Apenas esse numero podera acionar o JARVIS.");
     } catch (error) {
       setMessage(friendlyError(error));
     }
@@ -218,7 +240,7 @@ export function WhatsAppPage() {
     <section className="space-y-5">
       <div className="glass rounded-2xl p-5">
         <h2 className="text-3xl font-black text-white">WhatsApp</h2>
-        <p className="mt-2 text-sm text-slate-400">Conecte a Evolution API, gere QR Code no JARVIS e mantenha o webhook seguro com a frase obrigatoria "ei jarvis".</p>
+        <p className="mt-2 text-sm text-slate-400">Conecte a Evolution API, autentique a origem do webhook e autorize o remetente antes de processar comandos. A frase "ei jarvis" continua obrigatoria.</p>
         {message && <p className="mt-4 rounded-xl bg-white/5 p-3 text-slate-300">{message}</p>}
       </div>
 
@@ -258,6 +280,17 @@ export function WhatsAppPage() {
             <span>Auto reply: {String(status.autoReply)}</span>
           </div>
         </form>
+
+        <div className="glass space-y-4 rounded-2xl p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-xl font-black text-white">Remetente autorizado</h3>
+            <StatusPill status={authorizedSender.configured ? "configured" : "not_configured"} />
+          </div>
+          <p className="text-sm text-slate-400">A allowlist liga o numero ao seu usuario do JARVIS. O webhook tambem exige um segredo de origem configurado na Evolution/VPS; sem ele, chamadas externas ficam bloqueadas.</p>
+          <input className="input" value={authorizedPhone} onChange={(e) => setAuthorizedPhone(e.target.value)} placeholder="Numero com DDI. Ex: 5531999999999" />
+          <button type="button" onClick={authorizeSender} className="btn btn-primary"><ShieldCheck size={18} /> Autorizar remetente</button>
+          <div className="rounded-xl bg-white/5 p-3 text-sm text-slate-300">{authorizedSender.configured ? `Ativo: ${authorizedSender.phoneMasked}` : "Nenhum remetente autorizado."}</div>
+        </div>
 
         <div className="glass space-y-4 rounded-2xl p-5">
           <div className="flex items-center justify-between gap-3">

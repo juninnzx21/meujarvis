@@ -4,6 +4,7 @@ import { prisma } from "../prisma/client.js";
 import { writeSystemLog } from "./systemLogService.js";
 import { decryptSettingValue, encryptSettingValue, maskSecret } from "./encryptionService.js";
 import { financialPlanningService } from "./financialPlanningService.js";
+import { financeLedgerService } from "./financeLedgerService.js";
 
 const keys = {
   apiUrl: "finance_api_url",
@@ -106,21 +107,46 @@ function formatMoney(value: unknown) {
 }
 
 async function planningSummary(userId: string) {
-  const current = await financialPlanningService.current(userId);
-  if (!current.snapshot && !current.obligations.length) return null;
-  const pendingTotal = current.obligations.reduce((total, item) => total + Number(item.amount), 0);
-  const snapshot = current.snapshot;
+  const obligations = await financialPlanningService.listObligations(userId, "pending");
+  if (!obligations.length) return null;
+  const pendingTotal = obligations.reduce((total, item) => total + Number(item.amount), 0);
   const lines = [
-    "🤖 JARVIS • Situação financeira planejada",
+    "🤖 JARVIS • Planejamento de compromissos",
     "",
-    snapshot?.bankBalance !== null && snapshot?.bankBalance !== undefined ? `🏦 Saldo bancário: ${formatMoney(snapshot.bankBalance)}` : "🏦 Saldo bancário: não informado",
-    snapshot?.cashBalance !== null && snapshot?.cashBalance !== undefined ? `💵 Dinheiro em espécie: ${formatMoney(snapshot.cashBalance)}` : "💵 Dinheiro em espécie: não informado",
-    snapshot?.grossRevenue !== null && snapshot?.grossRevenue !== undefined ? `📈 Faturamento registrado: ${formatMoney(snapshot.grossRevenue)}` : "📈 Faturamento registrado: não informado",
-    `⏳ Compromissos pendentes: ${current.obligations.length} (${formatMoney(pendingTotal)})`
+    `⏳ Compromissos pendentes: ${obligations.length} (${formatMoney(pendingTotal)})`,
+    "ℹ️ Este bloco vem do planejamento de compromissos; não é o saldo atual do módulo Financeiro."
   ];
-  if (snapshot?.dailyGrossTarget !== null && snapshot?.dailyGrossTarget !== undefined) lines.push(`🎯 Meta bruta diária: ${formatMoney(snapshot.dailyGrossTarget)}`);
-  lines.push("", "ℹ️ Estes valores são um snapshot de planejamento e não substituem a conciliação do extrato.");
   return lines.join("\n");
+}
+
+async function localCurrentSummary(userId: string) {
+  const [summary, obligations] = await Promise.all([
+    financeLedgerService.summary(userId),
+    financialPlanningService.listObligations(userId, "pending")
+  ]);
+  const lines = [
+    "📊 JARVIS • Situação financeira atual",
+    "",
+    "Fonte: módulo Financeiro local deste usuário.",
+    summary.accounts.length ? `💰 Saldo disponível: ${formatMoney(summary.totalBalance)}` : "💰 Saldo disponível: não disponível (nenhuma conta ativa cadastrada)",
+    `📈 Entradas confirmadas no mês: ${formatMoney(summary.monthIncome)}`,
+    `📉 Saídas confirmadas no mês: ${formatMoney(summary.monthExpenses)}`,
+    `📊 Resultado estimado do mês: ${formatMoney(summary.estimatedProfit)}`,
+    obligations.length ? `⏳ Compromissos pendentes: ${obligations.length} (${formatMoney(obligations.reduce((total, item) => total + Number(item.amount), 0))})` : "⏳ Compromissos pendentes: nenhum registrado",
+    `🧾 Importações aguardando revisão: ${summary.pendingReview}`,
+    `🔎 Duplicatas marcadas para revisão: ${summary.duplicates}`,
+    "🎯 Meta de faturamento: não informada no livro-caixa atual.",
+    "ℹ️ Nenhum lançamento foi criado por esta consulta."
+  ];
+  return lines.join("\n");
+}
+
+function isConfirmation(text: string) {
+  return /^(sim|confirmar|confirmo|pode registrar|pode lancar|pode lançar)\b/i.test(text.trim());
+}
+
+function isCancellation(text: string) {
+  return /^(nao|não|cancelar|cancela|desistir)\b/i.test(text.trim());
 }
 
 function extractItems(payload: unknown): Array<Record<string, unknown>> {
@@ -424,46 +450,57 @@ export const financeIntegrationService = {
     return result;
   },
   async handleWhatsAppText(userId: string, text: string) {
+    const pendingDraft = await prisma.assistantDraftAction.findFirst({ where: { userId, type: "financial_transaction", status: "awaiting_confirmation" }, orderBy: { updatedAt: "desc" } });
+    if (pendingDraft && (isConfirmation(text) || isCancellation(text))) {
+      if (isCancellation(text)) {
+        await prisma.assistantDraftAction.update({ where: { id: pendingDraft.id }, data: { status: "canceled" } });
+        return "❎ Lançamento cancelado. Nenhuma alteração foi feita no Financeiro.";
+      }
+      const payload = pendingDraft.payload as unknown as ParsedFinancialTransaction;
+      const account = await financeLedgerService.findAccount(userId, (await this.runtimeConfig(userId)).defaultAccountName) ?? (await financeLedgerService.listAccounts(userId)).find((item) => item.active);
+      if (!account) return "⚠️ Confirmação recebida, mas não encontrei uma conta ativa no módulo Financeiro para vincular o lançamento. Cadastre uma conta e confirme novamente.";
+      const transaction = await financeLedgerService.createTransaction(userId, {
+        bankAccountId: account.id,
+        type: payload.type,
+        direction: payload.type === "income" ? "in" : "out",
+        amount: payload.amount,
+        date: payload.transaction_date,
+        description: payload.description,
+        originalDescription: payload.description,
+        source: "chat",
+        status: "pending_review",
+        notes: payload.notes
+      });
+      await prisma.assistantDraftAction.update({ where: { id: pendingDraft.id }, data: { status: "completed" } });
+      return `✅ Prévia confirmada e salva para revisão: ${payload.type === "income" ? "entrada" : "saída"} de ${formatMoney(payload.amount)} em ${account.accountName}.`;
+    }
     if (isDebtRequest(text)) return (await planningSummary(userId)) ?? debtResponse();
     if (/resumo|extrato|saldo|situação financeira|situacao financeira|atualizar saldo|atualiza saldo|financeiro do mes|financeiro do mês/i.test(text)) {
-      let summary: { status: string; data?: unknown };
       try {
-        summary = await this.monthlySummary(userId);
-      } catch {
+        const reply = await localCurrentSummary(userId);
         await writeSystemLog({
           userId,
-          level: "warning",
           module: "finance",
-          action: "monthly_summary_failed",
-          message: "Resumo mensal indisponivel; fallback local sera utilizado"
+          action: "whatsapp_summary_local",
+          message: "Situacao financeira respondida pelo livro-caixa local"
         });
-        summary = { status: "error" };
+        return reply;
+      } catch {
+        await writeSystemLog({ userId, level: "warning", module: "finance", action: "whatsapp_summary_unavailable", message: "Resumo financeiro local indisponivel; nenhum snapshot foi usado" });
+        return "⚠️ Não consegui consultar o módulo Financeiro local agora. Nenhum valor foi inventado ou obtido de snapshot.";
       }
-      if (summary.status === "success") {
-        const data = (summary.data as any)?.data ?? summary.data;
-        return [
-          "📊 JARVIS • Resumo financeiro do mês",
-          "",
-          `✅ Entradas: ${formatMoney(data.income)}`,
-          `🔻 Saídas: ${formatMoney(data.expense)}`,
-          `💳 Despesas pagas: ${formatMoney(data.paid_expense)}`,
-          `⏳ Pendentes: ${formatMoney(data.pending_expense)}`
-        ].join("\n");
-      }
-      return (await planningSummary(userId)) ?? "⚠️ O Controle Financeiro ainda não está configurado ou não respondeu.";
     }
     if (!looksFinancial(text)) return null;
     const parsed = this.parseFinancialText(text);
     if (!parsed) return "🧾 Entendi que isso é financeiro, mas preciso do tipo e do valor. Exemplo: \"entrada pix recebido R$ 120,00 cliente João\".";
-    const result = await this.createTransaction(userId, parsed);
-    if (result.status !== "success") return "⚠️ Entendi o lançamento, mas o Controle Financeiro não está configurado ou recusou a operação.";
-    const config = await this.runtimeConfig(userId);
-    const accountLabel = (result.data as any)?.data?.financial_account_id ? config.defaultAccountName : `${config.defaultAccountName} nao encontrada; lancado sem conta vinculada`;
+    await prisma.assistantDraftAction.create({ data: { userId, type: "financial_transaction", status: "awaiting_confirmation", payload: parsed as unknown as Prisma.InputJsonValue } });
     return [
-      `✅ ${parsed.type === "income" ? "Entrada" : "Saída"} registrada`,
+      `📝 Prévia de ${parsed.type === "income" ? "entrada" : "saída"} financeira`,
       `Descrição: ${parsed.description}`,
       `Valor: ${formatMoney(parsed.amount)}`,
-      `Conta: ${accountLabel}.`
+      `Data: ${parsed.transaction_date}`,
+      "Nenhum lançamento foi salvo ainda.",
+      "Responda CONFIRMAR para salvar como pendente de revisão ou CANCELAR para descartar."
     ].join("\n");
   }
 };
