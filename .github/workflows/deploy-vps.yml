@@ -88,6 +88,15 @@ jobs:
           test -n "$VPS_USER" || { echo 'VPS_USER is not configured'; exit 1; }
           scp -i "$HOME/.ssh/jarvis_deploy" -o IdentitiesOnly=yes "$RUNNER_TEMP/deploy-vps.release.sh" "$VPS_USER@$VPS_HOST:/home/jarvis-deploy/incoming/deploy-vps.sh"
 
+      - name: Set deployment script ownership
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i "$HOME/.ssh/jarvis_deploy" -o IdentitiesOnly=yes "$VPS_USER@$VPS_HOST" \
+            "sudo -n chown jarvis-deploy:jarvis-deploy /home/jarvis-deploy/incoming/deploy-vps.sh && sudo -n chmod 700 /home/jarvis-deploy/incoming/deploy-vps.sh"
+
       - name: Run verified deployment
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
