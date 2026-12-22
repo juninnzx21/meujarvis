@@ -38,6 +38,10 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.expected_commit }}
+          # The release gate verifies ancestry against the production base SHA.
+          # A shallow checkout cannot prove that relationship, so keep the full
+          # repository history for this read-only identity check.
+          fetch-depth: 0
 
       - name: Verify release identity and ancestry
         run: |
