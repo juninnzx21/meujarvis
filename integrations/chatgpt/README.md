@@ -15,6 +15,7 @@ O acesso é exclusivo do usuário autenticado e possui escopos finance.read e fi
 - As rotas REST autenticadas `/finance/planning/preview-chat` e `/finance/planning/confirm-chat` são o caminho recomendado para novos clientes. A rota antiga permanece por compatibilidade.
 - Movimentações bancárias reais ficam no livro-caixa. Importe OFX/CSV no módulo de extratos, revise cada lançamento e confirme; não gere movimentos a partir de saldo ou de previsão.
 - Relatórios e planejamento carregam de forma independente; falhas são exibidas em vez de zeros enganadores. A ausência de movimentações confirmadas direciona para a revisão/importação.
+- O MCP oferece `finance_prepare_payment_reminder` e `finance_confirm_payment` para preparar lembretes e registrar pagamentos. Eles não enviam WhatsApp automaticamente; o disparo externo permanece protegido por confirmação no painel.
  
 ## Estado
 Implementação candidata a revisão. Validar CI completo e teste OAuth real no domínio de produção antes de liberar acesso; confirmação de conta e instalação do app requerem o usuário/administrador. A conexão GitHub não dá acesso às contas financeiras.
@@ -22,3 +23,8 @@ Implementação candidata a revisão. Validar CI completo e teste OAuth real no 
 ### Correção do formulário OAuth (2026-12-17)
 
 A página de autorização usa `Referrer-Policy: same-origin`: navegadores podem enviar `Origin: null` em POSTs de formulário quando a política é `no-referrer`. O POST continua exigindo a origem HTTPS exata do JARVIS; não são aceitas origens nulas, ausentes ou externas. O teste de regressão cobre a política, o formulário e a rejeição de origens não autorizadas. Validação CI e publicação em produção ainda precisam ser confirmadas.
+# Sessão no navegador
+
+O login web também emite um cookie `HttpOnly` de sessão, usado somente para a tela OAuth no mesmo domínio. O fluxo exibe a conta, exige consentimento explícito e oferece cancelamento; a sessão do desktop não é compartilhada.
+
+Como o frontend e a API oficial usam subdomínios diferentes, o cliente web envia credenciais (`withCredentials`) e a API precisa manter `CORS_ORIGIN` com o domínio do frontend. O logout remove o cookie; uma sessão ausente, expirada ou inválida volta a solicitar email e senha.

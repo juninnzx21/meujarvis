@@ -66,14 +66,15 @@ class SchedulerService {
       const routines = await this.runStage("routines", () => this.runScheduledRoutines(now));
       const reminders = await this.runStage("reminders", () => this.processTaskReminders(now));
       const overdue = await this.runStage("overdue", () => this.processOverdueTasks(now));
+      const obligationReminders = await this.runStage("obligation_reminders", () => this.processObligationReminders(now));
       await writeSystemLog({
         module: "scheduler",
         action: "tick",
         message: "Scheduler executado",
-        metadata: { routines, reminders, overdue }
+        metadata: { routines, reminders, overdue, obligationReminders }
       });
       if (this.errorCountRecent() === errorsBefore) this.lastError = null;
-      return { skipped: false, routines, reminders, overdue };
+      return { skipped: false, routines, reminders, overdue, obligationReminders };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Erro desconhecido";
       this.lastError = String(redactSensitive(message));
@@ -268,6 +269,53 @@ class SchedulerService {
     }
 
     return tasks.length;
+  }
+
+  private async processObligationReminders(now: Date) {
+    const obligations = await prisma.financialObligation.findMany({
+      where: {
+        reminderAt: { lte: now },
+        reminderSentAt: null,
+        status: "pending"
+      },
+      take: 50,
+      orderBy: { reminderAt: "asc" }
+    });
+
+    for (const obligation of obligations) {
+      const amount = Number(obligation.amount).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      const due = obligation.dueDate ? obligation.dueDate.toLocaleDateString("pt-BR") : "sem vencimento informado";
+      const whatsappRequested = obligation.reminderChannels.includes("whatsapp");
+      await createNotification({
+        userId: obligation.userId,
+        title: `Pagamento: ${obligation.creditor}`,
+        message: `${obligation.description} - ${amount}. Vencimento: ${due}.${whatsappRequested ? " O aviso WhatsApp esta pronto e aguarda confirmacao no painel." : ""}`,
+        type: "warning",
+        actionType: "financial_obligation_reminder",
+        actionPayload: {
+          obligationId: obligation.id,
+          whatsappAvailable: whatsappRequested,
+          dueDate: obligation.dueDate?.toISOString() ?? null
+        }
+      });
+      await prisma.financialObligation.update({
+        where: { id: obligation.id },
+        data: {
+          reminderSentAt: now,
+          whatsappReminderStatus: whatsappRequested ? "awaiting_confirmation" : obligation.whatsappReminderStatus,
+          lastReminderError: null
+        }
+      });
+      await writeSystemLog({
+        userId: obligation.userId,
+        module: "scheduler",
+        action: "obligation_reminder",
+        message: "Lembrete de compromisso financeiro criado",
+        metadata: { obligationId: obligation.id, whatsappConfirmationRequired: whatsappRequested }
+      });
+    }
+
+    return obligations.length;
   }
 }
 

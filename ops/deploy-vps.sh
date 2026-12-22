@@ -6,8 +6,14 @@ set -Eeuo pipefail
 # only rebuilds the images from the requested branch and swaps the containers
 # after a local health check passes.
 
-ROOT="${JARVIS_DEPLOY_ROOT:-/srv/juninnzx-recovery/deploy/jarvis-main}"
+# The live deployment checkout is the source of truth for this VPS.  Do not
+# silently fall back to the old recovery clone: a wrong root must stop before
+# any checkout, backup, migration or container operation.
+CANONICAL_ROOT="/srv/jarvis-deploy-5f80d2b"
+ROOT="${JARVIS_DEPLOY_ROOT:-$CANONICAL_ROOT}"
 BRANCH="${JARVIS_DEPLOY_BRANCH:-main}"
+EXPECTED_COMMIT="${JARVIS_DEPLOY_EXPECTED_COMMIT:-}"
+PRODUCTION_BASE_COMMIT="${JARVIS_DEPLOY_BASE_COMMIT:-5824ccbf55dc27365e8599ab1d9cdb8cab589838}"
 REPOSITORY="${JARVIS_REPOSITORY:-https://github.com/juninnzx21/meujarvis.git}"
 BACKUP_DIR="/srv/juninnzx-recovery/validation/jarvis-staging/backups"
 BACKEND="juninnzx-jarvis-staging-backend"
@@ -20,19 +26,33 @@ PREVIOUS_SUFFIX="previous-${STAMP}"
 log() { printf '[jarvis-deploy] %s\n' "$*"; }
 die() { log "ERROR: $*"; exit 1; }
 
+# These checks intentionally happen before mkdir, git fetch/reset, backup,
+# migration, image build or container changes.  The expected SHA is embedded
+# in the release script by the workflow, so sudo does not need to preserve an
+# environment variable.
+[[ "$ROOT" == "$CANONICAL_ROOT" ]] || die "unexpected deployment root: expected=$CANONICAL_ROOT actual=$ROOT"
+[[ "$BRANCH" == "main" ]] || die "deployment branch must be main"
+[[ "$EXPECTED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || die "expected commit is required and must be a 40-character SHA-1"
+[[ "$PRODUCTION_BASE_COMMIT" =~ ^[0-9a-f]{40}$ ]] || die "production base commit must be a 40-character SHA-1"
+[[ -d "$ROOT/.git" ]] || die "canonical deployment checkout is missing: $ROOT"
+
 command -v docker >/dev/null || die "docker not found"
 command -v git >/dev/null || die "git not found"
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 
 if [[ ! -d "$ROOT/.git" ]]; then
-  mkdir -p "$(dirname "$ROOT")"
-  git clone --branch "$BRANCH" --depth 1 "$REPOSITORY" "$ROOT"
+  die "canonical deployment checkout is missing: $ROOT"
 else
   git -C "$ROOT" fetch --prune origin "$BRANCH"
-  git -C "$ROOT" reset --hard "origin/$BRANCH"
 fi
+REMOTE_COMMIT="$(git -C "$ROOT" rev-parse "origin/$BRANCH")"
+[[ "$REMOTE_COMMIT" == "$EXPECTED_COMMIT" ]] || die "unexpected remote source commit: expected=$EXPECTED_COMMIT actual=$REMOTE_COMMIT"
+git -C "$ROOT" reset --hard "$EXPECTED_COMMIT"
 COMMIT="$(git -C "$ROOT" rev-parse HEAD)"
+[[ "$COMMIT" == "$EXPECTED_COMMIT" ]] || die "unexpected source commit: expected=$EXPECTED_COMMIT actual=$COMMIT"
+git -C "$ROOT" cat-file -e "$PRODUCTION_BASE_COMMIT^{commit}" || die "production base commit is not present in the checkout: $PRODUCTION_BASE_COMMIT"
+git -C "$ROOT" merge-base --is-ancestor "$PRODUCTION_BASE_COMMIT" "$COMMIT" || die "release does not contain production base commit: $PRODUCTION_BASE_COMMIT"
 log "source commit $COMMIT"
 
 [[ "$(docker inspect -f '{{.State.Running}}' "$BACKEND" 2>/dev/null || true)" == "true" ]] || die "live backend is not running"
@@ -57,9 +77,46 @@ cleanup() { rm -f "$ENV_FILE"; }
 trap cleanup EXIT
 chmod 600 "$ENV_FILE"
 docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$BACKEND" > "$ENV_FILE"
+# Keep the live container's secrets and integration settings, while allowing
+# the operator to explicitly turn on the safe scheduler for this deployment.
+# The scheduler itself still blocks WhatsApp, shell, mass messaging and
+# sensitive Home Assistant actions.
+if [[ -n "${JARVIS_SCHEDULER_ENABLED:-}" ]]; then
+  sed -i '/^SCHEDULER_ENABLED=/d' "$ENV_FILE"
+  printf 'SCHEDULER_ENABLED=%s\n' "$JARVIS_SCHEDULER_ENABLED" >> "$ENV_FILE"
+fi
+if [[ -n "${JARVIS_APP_VERSION:-}" ]]; then
+  sed -i '/^APP_VERSION=/d' "$ENV_FILE"
+  printf 'APP_VERSION=%s\n' "$JARVIS_APP_VERSION" >> "$ENV_FILE"
+fi
+# Keep the webhook secret outside Git and outside the live container's
+# inspectable command line. The operator provisions this root-owned file once;
+# every release reuses it without exposing the value in CI logs or source.
+WEBHOOK_SECRET_FILE="${JARVIS_WEBHOOK_SECRET_FILE:-/srv/juninnzx-recovery/validation/jarvis-staging/secrets/jarvis-webhook.env}"
+if [[ -f "$WEBHOOK_SECRET_FILE" ]]; then
+  [[ "$(stat -c '%a' "$WEBHOOK_SECRET_FILE")" == "600" ]] || die "webhook secret file must be mode 600"
+  grep -Eq '^EVOLUTION_WEBHOOK_SECRET=.+$' "$WEBHOOK_SECRET_FILE" || die "webhook secret file is missing EVOLUTION_WEBHOOK_SECRET"
+  sed -i '/^EVOLUTION_WEBHOOK_SECRET=/d' "$ENV_FILE"
+  cat "$WEBHOOK_SECRET_FILE" >> "$ENV_FILE"
+else
+  die "webhook secret file is missing: $WEBHOOK_SECRET_FILE"
+fi
+
+clear_non_live_db_clients() {
+  # The live backend is pinned to .3 on the staging network. Other clients
+  # belong to one-shot migrations or retired containers; retry briefly because
+  # Prisma's child engine can close its socket a moment after the command exits.
+  for _ in 1 2 3 4; do
+    docker exec "$PG" psql -U postgres -d jarvis_staging -v ON_ERROR_STOP=1 -c \
+      "select pg_terminate_backend(pid) from pg_stat_activity where datname = 'jarvis_staging' and client_addr is not null and client_addr <> '172.28.44.3'::inet" \
+      >/dev/null 2>&1 || true
+    sleep 2
+  done
+}
 
 log "applying database migrations"
 docker run --rm --env-file "$ENV_FILE" --network "$NETWORK" "juninnzx-jarvis-backend:$COMMIT" npx prisma migrate deploy >/dev/null
+clear_non_live_db_clients
 
 NEXT_BACKEND="${BACKEND}-next"
 NEXT_FRONTEND="${FRONTEND}-next"
@@ -89,6 +146,10 @@ done
 [[ "$healthy" == 1 ]] || die "new backend failed local health check"
 docker exec "$NEXT_FRONTEND" node -e "fetch('http://127.0.0.1:5173/').then(r=>{if(!r.ok)process.exit(1)})"
 log "new containers passed local health checks"
+# Close the temporary backend before moving it off the dynamic network address.
+# Otherwise its Prisma pool stays attached to PostgreSQL under that address and
+# becomes an orphaned set of connections after the static .3 swap.
+docker stop -t 20 "$NEXT_BACKEND" >/dev/null
 
 rollback() {
   log "rolling back to previous containers"
@@ -127,6 +188,7 @@ docker network connect --ip 172.16.13.3 --alias "$BACKEND" rc1-evolution-outboun
 docker network connect --ip 172.28.44.4 --alias "$FRONTEND" "$NETWORK" "$NEXT_FRONTEND"
 docker rename "$NEXT_BACKEND" "$BACKEND"
 docker rename "$NEXT_FRONTEND" "$FRONTEND"
+docker start "$BACKEND" >/dev/null
 
 healthy=0
 for _ in $(seq 1 30); do
@@ -143,4 +205,16 @@ if [[ "$healthy" != 1 ]]; then
   die "post-swap backend health failed"
 fi
 
+# Run the cleanup once more after the new backend is healthy. This catches any
+# delayed Prisma migration sockets that appeared while the containers swapped.
+clear_non_live_db_clients
+
+# The previous containers are stopped and detached before the swap. Remove
+# those exact, rollback-only containers after the new pair passes its health
+# check so repeated deploys cannot leave stale application processes (and
+# database connections) behind. The database backup above remains available
+# for recovery if a rollback is ever needed later.
+docker rm -f "${BACKEND}-${PREVIOUS_SUFFIX}" "${FRONTEND}-${PREVIOUS_SUFFIX}" >/dev/null 2>&1 || true
+
 log "deployment complete commit=$COMMIT backup=$DB_BACKUP"
+

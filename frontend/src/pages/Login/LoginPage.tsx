@@ -16,12 +16,20 @@ export function LoginPage() {
 
   if (user) return <Navigate to="/" replace />;
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Browsers can autofill controlled inputs without firing React's onChange.
+    // Read the native form values as the source of truth so saved credentials
+    // are submitted instead of the stale empty React state.
+    const formData = new FormData(event.currentTarget);
+    const submittedEmail = String(formData.get("email") || email).trim();
+    const submittedPassword = String(formData.get("password") || password);
+    setEmail(submittedEmail);
+    setPassword(submittedPassword);
     setLoading(true);
     setError("");
     try {
-      await login(email, password);
+      await login(submittedEmail, submittedPassword);
     } catch (err) {
       setError(friendlyError(err));
     } finally {
@@ -35,11 +43,11 @@ export function LoginPage() {
       <motion.form initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} onSubmit={submit} className="glass w-full max-w-md rounded-3xl p-8">
         <div className="mb-8 text-center">
           <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl bg-cyan-400/15 text-cyanx shadow-glow"><Bot size={34} /></div>
-          <h1 className="text-3xl font-black text-white">JARVIS 2.0</h1>
+          <h1 className="text-3xl font-black text-white">JARVIS 2.1</h1>
           <p className="mt-2 text-slate-300">Seu assistente inteligente para casa, rotina e automações.</p>
         </div>
-        <label className="mb-4 block text-sm font-semibold text-slate-300">Email<input className="input mt-2" type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-        <label className="mb-4 block text-sm font-semibold text-slate-300">Senha<input className="input mt-2" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+        <label className="mb-4 block text-sm font-semibold text-slate-300">Email<input name="email" className="input mt-2" type="email" autoComplete="email" inputMode="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <label className="mb-4 block text-sm font-semibold text-slate-300">Senha<input name="password" className="input mt-2" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
         {error && <p role="alert" aria-live="polite" className="mb-4 rounded-xl bg-red-500/10 p-3 text-sm text-red-200">{error}</p>}
         <button disabled={loading} className="btn btn-primary w-full"><Lock size={18} /> {loading ? "Autenticando..." : "Entrar"}</button>
         <Link to="/install" className="install-login-link"><Download size={16} /> Instalar JARVIS no PC ou Android</Link>
@@ -50,4 +58,5 @@ export function LoginPage() {
     </>
   );
 }
+
 

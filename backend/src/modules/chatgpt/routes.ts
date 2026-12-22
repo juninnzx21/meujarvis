@@ -1,7 +1,8 @@
-import { Router, urlencoded, type Response } from "express";
+import { Router, urlencoded, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { prisma } from "../../prisma/client.js";
 import { env } from "../../config/env.js";
@@ -35,12 +36,22 @@ const authorization = z.object({
   scope: z.string().max(100).default(SCOPE).refine(v => [...scopes(v)].length > 0 && [...scopes(v)].every(s => scopes(SCOPE).has(s)))
 });
 const login = authorization.extend({ email: z.string().email().max(254), password: z.string().min(1).max(254), consent: z.literal("yes") });
+const consent = authorization.extend({ consent: z.literal("yes") });
+const cancel = authorization.extend({ cancel: z.literal("yes") });
 const tokenRequest = z.discriminatedUnion("grant_type", [
   z.object({ grant_type: z.literal("authorization_code"), client_id: z.literal(CLIENT), redirect_uri: z.literal(REDIRECT),
     code: shortString, code_verifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/), resource: z.literal(RESOURCE).optional() }),
   z.object({ grant_type: z.literal("refresh_token"), client_id: z.literal(CLIENT), refresh_token: shortString,
     resource: z.literal(RESOURCE).optional() })
 ]);
+type SessionPayload = { sub: string; email: string; name: string; role: string };
+function sessionUser(req: Request) {
+  const header = req.get("authorization");
+  const cookie = req.get("cookie")?.split(";").map(v => v.trim()).find(v => v.startsWith("jarvis_session="))?.slice("jarvis_session=".length);
+  const raw = header?.startsWith("Bearer ") ? header.slice(7) : cookie;
+  if (!raw) return null;
+  try { return jwt.verify(raw, env.JWT_SECRET) as SessionPayload; } catch { return null; }
+}
 const meta = {
   issuer: ISSUER, authorization_endpoint: BASE + "/authorize", token_endpoint: BASE + "/token",
   response_types_supported: ["code"], grant_types_supported: ["authorization_code", "refresh_token"],
@@ -72,6 +83,7 @@ chatgptRouter.get("/authorize", authLimit, asyncHandler(async (req, res) => {
     return res.status(400).send("Metadados do cliente ChatGPT não autorizados.");
   }
   const d = parsed.data;
+  const session = sessionUser(req);
   const fields = Object.entries(d).filter(([, v]) => typeof v === "string").map(([k, v]) => '<input type="hidden" name="' + escape(k) + '" value="' + escape(String(v)) + '">').join("");
   // A no-referrer document causes browsers to send Origin: null on form POSTs.
   // Keep the same-origin form usable without allowing referrers across origins.
@@ -80,20 +92,38 @@ chatgptRouter.get("/authorize", authLimit, asyncHandler(async (req, res) => {
     '<h1>Conectar ChatGPT ao JARVIS</h1><p>Autorize apenas sua conta financeira. A conexão não terá acesso administrativo, WhatsApp, senhas ou automações.</p>' +
     '<p>Permissões: ' + escape(d.scope) + '. Leitura e importação de planejamento; não realiza pagamentos nem importa extratos automaticamente.</p>' +
     '<form method="post" action="/api/chatgpt/authorize">' + fields +
-    '<p><label>Email do JARVIS <input name="email" type="email" autocomplete="username" required></label></p>' +
-    '<p><label>Senha <input name="password" type="password" autocomplete="current-password" required></label></p>' +
-    '<p><label><input type="checkbox" name="consent" value="yes" required> Autorizo a sincronização financeira com ChatGPT.</label></p>' +
-    '<button type="submit">Autorizar conexão</button></form></html>'
+    (session ? '<p>Conta JARVIS: <strong>' + escape(session.email) + '</strong></p>' : '<p>Não há sessão válida neste navegador. Informe seu login do JARVIS para continuar.</p><p><label>Email <input name="email" type="email" autocomplete="username" required></label></p><p><label>Senha <input name="password" type="password" autocomplete="current-password" required></label></p>') +
+    '<p><label><input type="checkbox" name="consent" value="yes" required> Confirmo que autorizo estas permissões.</label></p>' +
+    '<button type="submit">Autorizar</button> <button type="submit" name="cancel" value="yes" formnovalidate>Cancelar</button></form></html>'
   );
 }));
 chatgptRouter.post("/authorize", authLimit, urlencoded({ extended: false, limit: "8kb" }), asyncHandler(async (req, res) => {
   if (req.get("origin") !== ISSUER) return res.status(403).send("Origem inválida.");
-  const parsed = login.safeParse(req.body);
-  if (!parsed.success) return res.status(400).send("Solicitação inválida. Abra a conexão novamente.");
-  const d = parsed.data;
-  const user = await prisma.user.findUnique({ where: { email: d.email } });
-  if (!user || (!env.ALLOW_DEMO_LOGIN && user.email.toLowerCase() === "admin@jarvis.local") || !(await bcrypt.compare(d.password, user.passwordHash))) {
-    return res.status(401).send("Email ou senha inválidos. Reinicie a conexão.");
+  const base = authorization.safeParse(req.body);
+  if (!base.success) return res.status(400).send("Solicitação inválida. Abra a conexão novamente.");
+  if (cancel.safeParse(req.body).success) {
+    const target = new URL(REDIRECT); target.searchParams.set("error", "access_denied"); target.searchParams.set("error_description", "Autorização cancelada"); target.searchParams.set("state", base.data.state); return res.redirect(303, target.toString());
+  }
+  const session = sessionUser(req);
+  let d: z.infer<typeof authorization>;
+  let user;
+  if (session) {
+    const parsed = consent.safeParse(req.body);
+    if (!parsed.success) return res.status(400).send("Solicitação inválida. Abra a conexão novamente.");
+    d = parsed.data;
+    user = await prisma.user.findUnique({ where: { id: session.sub } });
+    if (!user || (!env.ALLOW_DEMO_LOGIN && user.email.toLowerCase() === "admin@jarvis.local")) {
+      return res.status(401).send("Sessão inválida. Entre novamente no JARVIS.");
+    }
+  } else {
+    const parsed = login.safeParse(req.body);
+    if (!parsed.success) return res.status(400).send("Solicitação inválida. Abra a conexão novamente.");
+    const credentials = parsed.data;
+    d = credentials;
+    user = await prisma.user.findUnique({ where: { email: credentials.email } });
+    if (!user || (!env.ALLOW_DEMO_LOGIN && user.email.toLowerCase() === "admin@jarvis.local") || !(await bcrypt.compare(credentials.password, user?.passwordHash ?? ""))) {
+      return res.status(401).send("Email ou senha inválidos. Reinicie a conexão.");
+    }
   }
   const code = opaque();
   await prisma.chatgptGrant.create({ data: { digest: digest(code), userId: user.id,
@@ -147,13 +177,22 @@ const statusInput = z.strictObject({ status: z.enum(["pending", "paid", "cancele
 const ledgerInput = z.strictObject({ from: z.iso.date(), to: z.iso.date() });
 const empty = z.strictObject({});
 const confirmation = z.strictObject({ ...chatImportSchema.shape, confirm: z.literal(true) });
+const reminderInput = z.strictObject({
+  obligationId: shortString,
+  reminderAt: z.iso.datetime({ offset: true }),
+  reminderChannels: z.array(z.enum(["app", "whatsapp"])).min(1).max(2).default(["app"]),
+  whatsappPhone: z.string().regex(/^\d{10,15}$/).nullable().optional()
+});
+const paymentConfirmationInput = z.strictObject({ obligationId: shortString, paidAt: z.iso.datetime({ offset: true }).optional() });
 const defs = [
   { name: "finance_current", description: "Consulta saldo estimado do planejamento e compromissos pendentes. Não é saldo bancário em tempo real.", schema: empty, write: false },
   { name: "finance_obligations", description: "Lista seus compromissos, inclusive pagos e cancelados.", schema: statusInput, write: false },
   { name: "finance_ledger_summary", description: "Consulta totais do livro-caixa confirmado no mês, sem identificadores bancários.", schema: empty, write: false },
   { name: "finance_ledger", description: "Consulta até 200 movimentações em intervalo. Datas YYYY-MM-DD; fim exclusivo.", schema: ledgerInput, write: false },
   { name: "finance_preview_import", description: "Verifica duplicidades e conflitos antes de importar planejamento. Não altera dados.", schema: chatImportSchema, write: false },
-  { name: "finance_import_planning", description: "Importa planejamento financeiro da conversa após prévia e confirmação do usuário. Não altera o livro-caixa nem executa pagamentos.", schema: confirmation, write: true }
+  { name: "finance_import_planning", description: "Importa planejamento financeiro da conversa após prévia e confirmação do usuário. Não altera o livro-caixa nem executa pagamentos.", schema: confirmation, write: true },
+  { name: "finance_prepare_payment_reminder", description: "Agenda lembrete de compromisso financeiro e entrega interna. O WhatsApp nunca é enviado automaticamente.", schema: reminderInput, write: true },
+  { name: "finance_confirm_payment", description: "Marca um compromisso como pago e registra a confirmação interna. Não envia WhatsApp automaticamente.", schema: paymentConfirmationInput, write: true }
 ];
 const toolList = defs.map(t => {
   const securitySchemes = [{ type: "oauth2", scopes: [t.write ? "finance.write" : "finance.read"] }];
@@ -220,6 +259,16 @@ chatgptRouter.post("/mcp", asyncHandler(async (req, res) => {
     case "finance_import_planning": {
       const { confirm: _confirm, ...payload } = confirmation.parse(arg);
       result = await importChatPlanning(userId, payload); break;
+    }
+    case "finance_prepare_payment_reminder": {
+      const input = reminderInput.parse(arg);
+      result = await financialPlanningService.updateObligation(userId, input.obligationId, input);
+      break;
+    }
+    case "finance_confirm_payment": {
+      const input = paymentConfirmationInput.parse(arg);
+      result = await financialPlanningService.confirmPayment(userId, input.obligationId, input.paidAt);
+      break;
     }
   }
   return send({ content: [{ type: "text", text: JSON.stringify(result) }] });

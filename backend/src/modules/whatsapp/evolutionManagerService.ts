@@ -1,6 +1,7 @@
 import axios, { type AxiosError, type AxiosResponse } from "axios";
 import QRCode from "qrcode";
 import { prisma } from "../../prisma/client.js";
+import { env } from "../../config/env.js";
 import { redactSensitive } from "../../utils/redact.js";
 import { writeSystemLog } from "../../services/systemLogService.js";
 import { forbiddenJarvisInstanceResponse, isJarvisInstanceAllowed, whatsappService } from "../../services/whatsappService.js";
@@ -29,6 +30,7 @@ function manualAction(message: string): ManualAction {
       "Selecionar ou criar a instancia do JARVIS.",
       "Abrir Webhook/Eventos.",
       `Colar a URL oficial: ${defaultWebhookUrl}`,
+      "Configurar o mesmo segredo no backend e no cabecalho X-Jarvis-Webhook-Secret da instancia.",
       "Ativar eventos de mensagens recebidas, documentos/anexos e audio.",
       "Salvar e testar com: ei jarvis status do sistema."
     ]
@@ -369,6 +371,10 @@ export const evolutionManagerService = {
     const instance = instanceName || config.instance;
     if (!isJarvisInstanceAllowed(instance)) return { ...forbiddenJarvisInstanceResponse(), webhookUrl };
     if (!isConfigured({ ...config, instance })) return { status: "not_configured", message: "Evolution API nao configurada.", webhookUrl };
+    if (!env.EVOLUTION_WEBHOOK_SECRET) {
+      return { ...manualAction("Configure o segredo do webhook antes de ativar a origem da Evolution API."), webhookUrl, instance };
+    }
+    const webhookHeaders = { "X-Jarvis-Webhook-Secret": env.EVOLUTION_WEBHOOK_SECRET };
     const payloads = [
       {
         webhook: {
@@ -376,7 +382,8 @@ export const evolutionManagerService = {
           url: webhookUrl,
           byEvents: false,
           base64: true,
-          events: ["MESSAGES_UPSERT", "MESSAGES_UPDATE", "SEND_MESSAGE", "CONNECTION_UPDATE"]
+          events: ["MESSAGES_UPSERT", "MESSAGES_UPDATE", "SEND_MESSAGE", "CONNECTION_UPDATE"],
+          headers: webhookHeaders
         }
       },
       {
@@ -384,7 +391,8 @@ export const evolutionManagerService = {
         url: webhookUrl,
         webhookByEvents: false,
         webhookBase64: true,
-        events: ["MESSAGES_UPSERT", "MESSAGES_UPDATE", "SEND_MESSAGE", "CONNECTION_UPDATE"]
+        events: ["MESSAGES_UPSERT", "MESSAGES_UPDATE", "SEND_MESSAGE", "CONNECTION_UPDATE"],
+        headers: webhookHeaders
       }
     ];
     try {

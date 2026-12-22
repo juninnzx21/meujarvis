@@ -21,9 +21,130 @@ function normalizeMode(mode?: string): BrainMode {
 
 function compactContext(context: Awaited<ReturnType<typeof contextBuilderService.build>>) {
   return context.sources
-    .slice(0, 10)
+    .slice(0, 16)
     .map((item) => `[${item.type}] ${item.title}: ${item.excerpt}`)
     .join("\n");
+}
+
+function profileSourceLines(input: {
+  context: Awaited<ReturnType<typeof contextBuilderService.build>>;
+  tools: BrainToolResult[];
+}) {
+  const profileTool = input.tools.find((tool) => tool.tool === "listPersonalProfile");
+  const toolItems = Array.isArray(profileTool?.data) ? profileTool.data : [];
+  const profileItems = toolItems.length ? toolItems : input.context.memories;
+  const seen = new Set<string>();
+  const lines = profileItems.flatMap((item) => {
+    const record = item as { title?: unknown; content?: unknown; excerpt?: unknown };
+    const title = String(record.title ?? "").trim();
+    const content = String(record.content ?? record.excerpt ?? "").replace(/\s+/g, " ").trim();
+    const key = `${title}|${content}`.toLowerCase();
+    if (!title || !content || seen.has(key)) return [];
+    seen.add(key);
+    return [`- ${title}: ${content}`];
+  });
+  return lines;
+}
+
+function formatSystemStatus(value: unknown) {
+  const status = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const scheduler = status.scheduler && typeof status.scheduler === "object"
+    ? status.scheduler as Record<string, unknown>
+    : {};
+  const label = (current: unknown, ok = "operacional", fallback = "não configurado") => current === "ok" || current === true ? ok : typeof current === "string" ? current : fallback;
+  const configured = (current: unknown) => current === true ? "configurado" : "não configurado";
+  const app = label(status.app);
+  const database = label(status.database);
+  const schedulerState = scheduler.running === true ? "ativo" : scheduler.enabled === false ? "desativado" : "indisponível";
+  return [
+    "Status atual do JARVIS:",
+    `- Aplicação: ${app}`,
+    `- Banco de dados: ${database}`,
+    `- Scheduler: ${schedulerState}`,
+    `- OpenAI: ${configured(status.openaiConfigured)}`,
+    `- Gemini: ${configured(status.geminiConfigured)}`,
+    `- n8n: ${configured(status.n8nConfigured)}`,
+    `- WhatsApp: ${configured(status.whatsappConfigured)}`,
+    `- Home Assistant: ${configured(status.homeAssistantConfigured)}`,
+    `- Versão: ${typeof status.version === "string" ? status.version : "não informada"}`,
+    "",
+    "A consulta apenas verificou o status; nenhuma ação foi executada."
+  ].join("\n");
+}
+
+function formatHomeStatus(tools: BrainToolResult[]) {
+  const value = tools.find((tool) => tool.tool === "getHomeStatus")?.data as { configured?: boolean; status?: string; urlConfigured?: boolean; tokenConfigured?: boolean } | undefined;
+  if (!value) return "Não consegui consultar a Casa Inteligente agora.";
+  if (!value.configured) return "Home Assistant ainda não está vinculado a esta conta. Nenhum dispositivo foi acionado.";
+  return [
+    "Status da Casa Inteligente:",
+    "- Home Assistant: configurado",
+    `- URL: ${value.urlConfigured ? "configurada" : "ausente"}`,
+    `- Token: ${value.tokenConfigured ? "configurado" : "ausente"}`,
+    "- Ações sensíveis continuam exigindo confirmação explícita."
+  ].join("\n");
+}
+
+function localDailySummary(tools: BrainToolResult[]) {
+  const system = tools.find((tool) => tool.tool === "getSystemStatus")?.data as Record<string, unknown> | undefined;
+  const tasks = tools.find((tool) => tool.tool === "listTodayTasks")?.data;
+  const finance = tools.find((tool) => tool.tool === "summarizeFinance")?.data as { accounts?: Array<{ currentBalance?: unknown }>; pendingImports?: number; pendingRows?: number } | undefined;
+  const taskItems = Array.isArray(tasks) ? tasks as Array<{ title?: string; priority?: string }> : [];
+  const accounts = Array.isArray(finance?.accounts) ? finance.accounts : [];
+  const balance = accounts.reduce((sum, account) => sum + (Number(account.currentBalance) || 0), 0);
+  return [
+    "Resumo do dia:",
+    `- Sistema: ${system?.app === "ok" && system?.database === "ok" ? "operacional" : "verificar"}`,
+    `- Scheduler: ${(system?.scheduler && typeof system.scheduler === "object" && (system.scheduler as Record<string, unknown>).running === true) ? "ativo" : "verificar"}`,
+    `- Tarefas para hoje: ${taskItems.length}`,
+    ...taskItems.slice(0, 5).map((task) => `  • ${task.title || "Sem título"}${task.priority ? ` (${task.priority})` : ""}`),
+    `- Saldo estimado das contas: ${money(balance)}`,
+    `- Importações financeiras pendentes: ${Number(finance?.pendingImports ?? 0)} (linhas: ${Number(finance?.pendingRows ?? 0)})`,
+    "",
+    "Este resumo é somente informativo; nenhuma ação foi executada."
+  ].join("\n");
+}
+
+function money(value: unknown) {
+  const amount = Number(value);
+  return Number.isFinite(amount)
+    ? new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(amount)
+    : "indisponível";
+}
+
+function localFinanceSummary(tools: BrainToolResult[]) {
+  const summary = tools.find((tool) => tool.tool === "summarizeFinance")?.data as {
+    accounts?: Array<{ accountName?: string; bankName?: string; currentBalance?: unknown; currency?: string }>;
+    pendingImports?: number;
+    pendingRows?: number;
+  } | undefined;
+  if (!summary) return "Ainda não consegui consultar o resumo financeiro. Verifique a conexão com o Controle Financeiro.";
+  const accounts = Array.isArray(summary.accounts) ? summary.accounts : [];
+  const total = accounts.reduce((sum, account) => sum + (Number(account.currentBalance) || 0), 0);
+  const accountLines = accounts.length
+    ? accounts.map((account) => `- ${account.accountName || account.bankName || "Conta"}: ${money(account.currentBalance)}`)
+    : ["- Nenhuma conta ativa retornada."];
+  return [
+    "Resumo financeiro atual:",
+    ...accountLines,
+    `- Saldo total estimado: ${money(total)}`,
+    `- Importações aguardando revisão: ${Number(summary.pendingImports ?? 0)}`,
+    `- Linhas aguardando revisão: ${Number(summary.pendingRows ?? 0)}`,
+    "",
+    "Nenhum lançamento foi criado ou alterado por esta consulta. Importações de extrato continuam exigindo revisão explícita."
+  ].join("\n");
+}
+
+function localTaskSummary(tools: BrainToolResult[]) {
+  const today = tools.find((tool) => tool.tool === "listTodayTasks")?.data;
+  const overdue = tools.find((tool) => tool.tool === "listOverdueTasks")?.data;
+  const todayItems = Array.isArray(today) ? today as Array<{ title?: string; priority?: string; dueDate?: string }> : [];
+  const overdueItems = Array.isArray(overdue) ? overdue as Array<{ title?: string; priority?: string; dueDate?: string }> : [];
+  const lines = ["Tarefas pendentes encontradas:"];
+  if (todayItems.length) lines.push("Hoje:", ...todayItems.map((task) => `- ${task.title || "Sem título"}${task.priority ? ` (${task.priority})` : ""}`));
+  if (overdueItems.length) lines.push("Atrasadas:", ...overdueItems.map((task) => `- ${task.title || "Sem título"}${task.dueDate ? ` — vencimento ${task.dueDate}` : ""}`));
+  if (!todayItems.length && !overdueItems.length) lines.push("- Nenhuma tarefa pendente foi encontrada.");
+  return lines.join("\n");
 }
 
 function localFallback(input: {
@@ -44,13 +165,33 @@ function localFallback(input: {
   }
   if (intent === "system.status") {
     const status = input.tools.find((tool) => tool.tool === "getSystemStatus")?.data;
-    return `Status do sistema: ${JSON.stringify(redactSensitive(status))}`;
+    return formatSystemStatus(redactSensitive(status));
+  }
+  if (intent === "home.action" && /status|casa|dispositivo|home assistant/i.test(normalizedMessage)) {
+    return formatHomeStatus(input.tools);
+  }
+  if (intent === "daily.summary") {
+    return localDailySummary(input.tools);
   }
   if (intent === "memory.query") {
-    return sourceLines ? `Com base nas suas memorias, encontrei:\n${sourceLines}` : "Ainda nao encontrei memorias suficientes sobre isso.";
+    const profileLines = profileSourceLines({ context: input.context, tools: input.tools }).slice(0, 16);
+    if (!profileLines.length) return "Ainda não encontrei memórias suficientes sobre isso. O JARVIS só consegue usar informações que foram salvas no perfil, documentos ou histórico dele.";
+    return [
+      "Com base no perfil e nas memórias salvas do JARVIS, este é um resumo mais completo sobre você:",
+      ...profileLines,
+      "",
+      "Essas informações vêm apenas da base interna do JARVIS; ele não tem acesso automático a todas as suas conversas do ChatGPT. O que não estiver salvo aqui precisa ser informado ou importado.",
+      "Se alguma informação estiver desatualizada, diga ‘corrija isso’ e informe o valor correto."
+    ].join("\n");
   }
   if (intent.startsWith("finance.")) {
-    return `No financeiro, encontrei este resumo seguro:\n${input.tools.map((tool) => `- ${tool.tool}: ${tool.message || JSON.stringify(redactSensitive(tool.data)).slice(0, 500)}`).join("\n") || "Sem dados financeiros suficientes."}\n\nImportacoes OFX/CSV continuam exigindo revisao antes de qualquer gravacao final.`;
+    if (intent === "finance.statement.import") {
+      return "Para importar o extrato do Inter, envie o arquivo OFX, CSV ou PDF na área Financeiro > Importar extrato. O JARVIS fará a prévia, detectará duplicidades e aguardará sua revisão antes de criar qualquer lançamento.";
+    }
+    return localFinanceSummary(input.tools);
+  }
+  if (intent.startsWith("task.")) {
+    return localTaskSummary(input.tools);
   }
   if (intent.startsWith("document.")) {
     return sourceLines ? `Encontrei estes trechos/documentos relevantes:\n${sourceLines}` : "Nao encontrei documentos relevantes para essa pergunta.";
@@ -174,7 +315,7 @@ export class BrainService {
       };
     }
 
-    const context = await contextBuilderService.build(input.userId, message, mode);
+    const context = await contextBuilderService.build(input.userId, message, mode, classification.intent);
     const plannedTools = input.allowTools === false ? [] : knowledgePlannerService.toolsFor(classification.intent, mode);
     const usedTools: BrainToolResult[] = [];
     for (const tool of plannedTools) {

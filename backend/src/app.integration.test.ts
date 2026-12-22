@@ -14,6 +14,7 @@ import { geminiService } from "./services/geminiService.js";
 import { openAiService } from "./services/openAiService.js";
 import { schedulerService } from "./services/schedulerService.js";
 import { writeSystemLog } from "./services/systemLogService.js";
+import { whatsappService } from "./services/whatsappService.js";
 
 vi.mock("axios", () => ({
   default: {
@@ -83,6 +84,15 @@ DATA:OFXSGML
 }
 
 const auth = () => ({ Authorization: `Bearer ${token}` });
+const webhookAuth = () => ({ "X-Jarvis-Webhook-Secret": "test-webhook-secret" });
+
+async function authorizeWebhookPhone(phone: string) {
+  await prisma.setting.upsert({
+    where: { userId_key: { userId, key: "whatsapp_authorized_phone" } },
+    update: { value: phone },
+    create: { userId, key: "whatsapp_authorized_phone", value: phone }
+  });
+}
 
 describe("JARVIS Home AI API", () => {
   beforeAll(async () => {
@@ -124,7 +134,7 @@ describe("JARVIS Home AI API", () => {
     await prisma.homeAssistantDevice.deleteMany({ where: { userId } });
     await prisma.memory.deleteMany({ where: { title: { startsWith: "Teste automatizado" } } });
     await prisma.task.deleteMany({ where: { title: { startsWith: "Teste automatizado" } } });
-    await prisma.setting.deleteMany({ where: { userId, key: { in: ["finance_api_url", "finance_api_token", "n8n_webhook_url", "n8n_api_key", "openai_api_key", "openai_model", "gemini_api_key", "gemini_model", "ai_primary_provider", "ollama_base_url", "ollama_model"] } } });
+    await prisma.setting.deleteMany({ where: { userId, key: { in: ["finance_api_url", "finance_api_token", "n8n_webhook_url", "n8n_api_key", "openai_api_key", "openai_model", "gemini_api_key", "gemini_model", "ai_primary_provider", "ollama_base_url", "ollama_model", "whatsapp_authorized_phone"] } } });
     await prisma.setting.deleteMany({ where: { userId, key: { startsWith: "tts_" } } });
     if (schedulerTaskIds.length > 0) {
       await prisma.task.deleteMany({ where: { id: { in: schedulerTaskIds } } });
@@ -135,10 +145,18 @@ describe("JARVIS Home AI API", () => {
   it("authenticates the demo user without exposing password data", async () => {
     const login = await request(app).post("/api/auth/login").send(credentials).expect(200);
     expect(login.body.token).toEqual(expect.any(String));
+    expect(String(login.headers["set-cookie"])).toContain("jarvis_session=");
+    expect(String(login.headers["set-cookie"])).toContain("HttpOnly");
     expect(JSON.stringify(login.body)).not.toMatch(/password|passwordHash/i);
 
     const me = await request(app).get("/api/auth/me").set(auth()).expect(200);
     expect(me.body.user.email).toBe(credentials.email);
+  });
+
+  it("clears the browser session cookie on logout", async () => {
+    const logout = await request(app).post("/api/auth/logout").expect(204);
+    expect(String(logout.headers["set-cookie"])).toContain("jarvis_session=");
+    expect(String(logout.headers["set-cookie"])).toContain("Path=/");
   });
 
   it("can block demo login when production flag disables it", async () => {
@@ -171,7 +189,10 @@ describe("JARVIS Home AI API", () => {
       .send({ content: "Olá Jarvis, qual o status do sistema?" })
       .expect(200);
 
-    expect(chat.body.reply).toContain("Status do sistema");
+    expect(chat.body.reply).toContain("Status atual do JARVIS");
+    expect(chat.body.reply).toContain("Aplicação:");
+    expect(chat.body.reply).toContain("Banco de dados:");
+    expect(chat.body.reply).toContain("A consulta apenas verificou o status");
     expect(chat.body.conversation.id).toEqual(expect.any(String));
 
     const detail = await request(app).get(`/api/chat/conversations/${chat.body.conversation.id}`).set(auth()).expect(200);
@@ -738,9 +759,11 @@ describe("JARVIS Home AI API", () => {
       .send({ apiUrl: "https://evolution.test", apiKey: "secret-webhook-report-key", instance: "jarvis-test", autoReply: true })
       .expect(200);
     vi.mocked(axios.post).mockResolvedValueOnce({ status: 200, data: { key: { id: "webhook-report-test" } } });
+    await authorizeWebhookPhone("5511888888888");
 
     const webhook = await request(app)
       .post("/api/whatsapp/webhook")
+      .set(webhookAuth())
       .send({
         data: {
           key: { remoteJid: "5511888888888@s.whatsapp.net", fromMe: false },
@@ -757,6 +780,77 @@ describe("JARVIS Home AI API", () => {
     expect(outbound).not.toBeNull();
     await prisma.whatsAppMessage.deleteMany({ where: { userId, phone: "5511888888888@s.whatsapp.net" } });
     if (outbound) await prisma.whatsAppMessage.delete({ where: { id: outbound.id } });
+    await request(app).delete("/api/whatsapp/config").set(auth()).expect(200);
+  });
+
+  it("rejects an unauthenticated WhatsApp webhook before trusting the sender number", async () => {
+    const response = await request(app)
+      .post("/api/whatsapp/webhook")
+      .send({ data: { key: { remoteJid: "5511999999999@s.whatsapp.net", id: "unauthenticated-webhook" }, message: { conversation: "ei jarvis status" } } })
+      .expect(401);
+    expect(response.body.ignored).toBe("webhook_authentication_failed");
+    expect(await prisma.whatsAppMessage.findUnique({ where: { messageId: "unauthenticated-webhook" } })).toBeNull();
+  });
+
+  it("requires explicit sender authorization, uses current local finance data, and deduplicates message ids", async () => {
+    await request(app).put("/api/whatsapp/authorized-sender").set(auth()).send({ phone: "5511888777666" }).expect(409);
+    const authorized = await request(app).put("/api/whatsapp/authorized-sender").set(auth()).send({ phone: "5511888777666", confirmed: true }).expect(200);
+    expect(authorized.body.phoneMasked).toBe("***7666");
+
+    await request(app).put("/api/whatsapp/config").set(auth()).send({ apiUrl: "https://evolution.test", apiKey: "secret-whatsapp-local-summary", instance: "jarvis-test", autoReply: true }).expect(200);
+    const account = await prisma.bankAccount.create({ data: { userId, bankName: "Banco local de teste", accountName: `Conta WhatsApp local ${Date.now()}`, currentBalance: 321.45 } });
+    vi.mocked(axios.post).mockResolvedValue({ status: 200, data: { key: { id: "outbound-local-summary" } } });
+
+    const body = { data: { key: { remoteJid: "5511888777666@s.whatsapp.net", id: "current-summary-1", fromMe: false }, message: { conversation: "ei jarvis situação financeira atual" } } };
+    const first = await request(app).post("/api/whatsapp/webhook").set(webhookAuth()).send(body).expect(200);
+    expect(first.body.processedText).toBe(true);
+    const outbound = await prisma.whatsAppMessage.findFirst({ where: { userId, direction: "outbound", content: { contains: "321,45" } }, orderBy: { createdAt: "desc" } });
+    expect(outbound?.content).toContain("Situação financeira atual");
+    expect(outbound?.content).not.toContain("Situação financeira planejada");
+
+    const duplicate = await request(app).post("/api/whatsapp/webhook").set(webhookAuth()).send(body).expect(200);
+    expect(duplicate.body.duplicate).toBe(true);
+    expect(await prisma.whatsAppMessage.count({ where: { userId, messageId: "current-summary-1" } })).toBe(1);
+    expect(await prisma.whatsAppMessage.count({ where: { userId, direction: "outbound", content: { contains: "Situação financeira atual" } } })).toBe(1);
+
+    await prisma.whatsAppMessage.deleteMany({ where: { userId, messageId: "current-summary-1" } });
+    await prisma.whatsAppMessage.deleteMany({ where: { userId, phone: "5511888777666" } });
+    await prisma.bankAccount.delete({ where: { id: account.id } });
+    await request(app).delete("/api/whatsapp/authorized-sender").set(auth()).expect(200);
+    await request(app).delete("/api/whatsapp/config").set(auth()).expect(200);
+  });
+
+  it("maps each authorized WhatsApp sender to exactly one user", async () => {
+    const other = await prisma.user.create({ data: { name: "WhatsApp owner isolated", email: `whatsapp-owner-${Date.now()}@test.local`, passwordHash: "unused-test-hash" } });
+    await authorizeWebhookPhone("5511777666555");
+    await prisma.setting.create({ data: { userId: other.id, key: "whatsapp_authorized_phone", value: "5511666555444" } });
+    expect(await whatsappService.resolveAuthorizedUserId("5511777666555@s.whatsapp.net")).toBe(userId);
+    expect(await whatsappService.resolveAuthorizedUserId("5511666555444@s.whatsapp.net")).toBe(other.id);
+    await prisma.setting.deleteMany({ where: { userId: other.id, key: "whatsapp_authorized_phone" } });
+    await prisma.user.delete({ where: { id: other.id } });
+    await request(app).delete("/api/whatsapp/authorized-sender").set(auth()).expect(200);
+  });
+
+  it("does not write a financial WhatsApp command before explicit confirmation", async () => {
+    await authorizeWebhookPhone("5511555444333");
+    await request(app).put("/api/whatsapp/config").set(auth()).send({ apiUrl: "https://evolution.test", apiKey: "secret-whatsapp-confirmation", instance: "jarvis-test", autoReply: true }).expect(200);
+    const account = await prisma.bankAccount.create({ data: { userId, bankName: "Banco confirmacao", accountName: `Conta confirmacao ${Date.now()}`, currentBalance: 0 } });
+    vi.mocked(axios.post).mockResolvedValue({ status: 200, data: { key: { id: "outbound-confirmation" } } });
+
+    const preview = await request(app).post("/api/whatsapp/webhook").set(webhookAuth()).send({ data: { key: { remoteJid: "5511555444333@s.whatsapp.net", id: "financial-draft-1", fromMe: false }, message: { conversation: "ei jarvis entrada pix recebido R$ 42,00 cliente teste" } } }).expect(200);
+    expect(preview.body.processedText).toBe(true);
+    expect(await prisma.financialTransaction.count({ where: { userId, description: { contains: "cliente teste" } } })).toBe(0);
+    const previewMessage = await prisma.whatsAppMessage.findFirst({ where: { userId, direction: "outbound", content: { contains: "Nenhum lançamento foi salvo" } }, orderBy: { createdAt: "desc" } });
+    expect(previewMessage).not.toBeNull();
+
+    await request(app).post("/api/whatsapp/webhook").set(webhookAuth()).send({ data: { key: { remoteJid: "5511555444333@s.whatsapp.net", id: "financial-draft-2", fromMe: false }, message: { conversation: "ei jarvis confirmar" } } }).expect(200);
+    expect(await prisma.financialTransaction.count({ where: { userId, description: { contains: "cliente teste" }, status: "pending_review" } })).toBe(1);
+
+    await prisma.assistantDraftAction.deleteMany({ where: { userId } });
+    await prisma.whatsAppMessage.deleteMany({ where: { userId, phone: "5511555444333" } });
+    await prisma.financialTransaction.deleteMany({ where: { userId, description: { contains: "cliente teste" } } });
+    await prisma.bankAccount.delete({ where: { id: account.id } });
+    await request(app).delete("/api/whatsapp/authorized-sender").set(auth()).expect(200);
     await request(app).delete("/api/whatsapp/config").set(auth()).expect(200);
   });
 
@@ -875,6 +969,44 @@ describe("JARVIS Home AI API", () => {
     expect(updated.reminderSentAt).toBeTruthy();
     const notifications = await prisma.notification.findMany({ where: { userId, message: { contains: title } } });
     expect(notifications.length).toBe(1);
+    env.SCHEDULER_ENABLED = previous;
+  });
+
+  it("creates financial obligation reminders and confirms payment without automatic WhatsApp", async () => {
+    const previous = env.SCHEDULER_ENABLED;
+    env.SCHEDULER_ENABLED = true;
+    const sourceKey = `obligation-reminder-${Date.now()}`;
+    const obligation = await request(app)
+      .post("/api/finance/planning/obligations")
+      .set(auth())
+      .send({
+        sourceKey,
+        creditor: "Credor de teste",
+        description: "Parcela de teste",
+        amount: 125.5,
+        dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+      })
+      .expect(201);
+    const configured = await request(app)
+      .post(`/api/finance/planning/obligations/${obligation.body.obligation.id}/reminder`)
+      .set(auth())
+      .send({ reminderAt: new Date(Date.now() - 60_000).toISOString(), reminderChannels: ["app"] })
+      .expect(200);
+
+    expect(configured.body.obligation.reminderChannels).toEqual(["app"]);
+    await schedulerService.runOnce(new Date());
+    const updated = await prisma.financialObligation.findUniqueOrThrow({ where: { id: obligation.body.obligation.id } });
+    expect(updated.reminderSentAt).toBeTruthy();
+    const reminderNotification = await prisma.notification.findFirst({ where: { userId, actionType: "financial_obligation_reminder", actionPayload: { path: ["obligationId"], equals: updated.id } } });
+    expect(reminderNotification).not.toBeNull();
+
+    const paid = await request(app)
+      .post(`/api/finance/planning/obligations/${updated.id}/confirm-payment`)
+      .set(auth())
+      .send({ sendWhatsApp: false })
+      .expect(200);
+    expect(paid.body.obligation.status).toBe("paid");
+    await prisma.financialObligation.delete({ where: { id: updated.id } });
     env.SCHEDULER_ENABLED = previous;
   });
 
@@ -1102,8 +1234,10 @@ describe("JARVIS Home AI API", () => {
     const imported = await request(app).post(`/api/finance/imports/${importId}/import-approved`).set(auth()).expect(200);
     expect(imported.body.import.importedRows).toBeGreaterThan(0);
 
+    await authorizeWebhookPhone("555511888888888");
     const webhook = await request(app)
       .post("/api/whatsapp/webhook")
+      .set(webhookAuth())
       .send({
         data: {
           key: { remoteJid: "555511888888888@s.whatsapp.net", fromMe: false },
@@ -1123,8 +1257,10 @@ describe("JARVIS Home AI API", () => {
   });
 
   it("ignores WhatsApp messages and files without the required wake phrase", async () => {
+    await authorizeWebhookPhone("555511888888888");
     const text = await request(app)
       .post("/api/whatsapp/webhook")
+      .set(webhookAuth())
       .send({
         data: {
           key: { remoteJid: "555511888888888@s.whatsapp.net", fromMe: false },
@@ -1137,6 +1273,7 @@ describe("JARVIS Home AI API", () => {
 
     const file = await request(app)
       .post("/api/whatsapp/webhook")
+      .set(webhookAuth())
       .send({
         data: {
           key: { remoteJid: "555511888888888@s.whatsapp.net", fromMe: false },
@@ -1157,6 +1294,7 @@ describe("JARVIS Home AI API", () => {
     const transcribeSpy = vi.spyOn(openAiService, "transcribeAudio");
     const fileOnly = await request(app)
       .post("/api/whatsapp/webhook")
+      .set(webhookAuth())
       .send({
         data: {
           key: { remoteJid: "555511888888888@s.whatsapp.net", fromMe: false },

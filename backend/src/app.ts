@@ -30,8 +30,12 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use("/api/auth", rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }));
-app.use("/api", rateLimit({ windowMs: 60 * 1000, limit: 180, standardHeaders: true, legacyHeaders: false }));
+// Integration tests exercise the complete authenticated API in a single process. Keep
+// production limits active, while avoiding a shared in-memory counter making test order
+// change the result (the test suite is not a rate-limit test).
+const skipRateLimitInTest = () => env.NODE_ENV === "test";
+app.use("/api/auth", rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false, skip: skipRateLimitInTest }));
+app.use("/api", rateLimit({ windowMs: 60 * 1000, limit: 180, standardHeaders: true, legacyHeaders: false, skip: skipRateLimitInTest }));
 app.use(oauthDiscovery);
 app.use("/api/chatgpt", chatgptRouter);
 app.use("/api", routes);

@@ -10,7 +10,8 @@ const keys = {
   apiUrl: "whatsapp_evolution_api_url",
   apiKey: "whatsapp_evolution_api_key",
   instance: "whatsapp_evolution_instance",
-  autoReply: "whatsapp_auto_reply"
+  autoReply: "whatsapp_auto_reply",
+  authorizedPhone: "whatsapp_authorized_phone"
 };
 
 type WhatsAppRuntimeConfig = {
@@ -18,6 +19,7 @@ type WhatsAppRuntimeConfig = {
   apiKey: string;
   instance: string;
   autoReply: boolean;
+  authorizedPhone: string;
   source: "settings" | "env";
 };
 
@@ -56,8 +58,15 @@ function findFirstString(value: unknown, keysToMatch: RegExp[]): string {
   return "";
 }
 
-function normalizePhone(phone: string) {
+export function normalizeWhatsAppPhone(phone: string) {
   return phone.replace(/@s\.whatsapp\.net|@c\.us|@g\.us/g, "").replace(/\D/g, "");
+}
+
+function maskPhone(phone: string) {
+  const digits = normalizeWhatsAppPhone(phone);
+  if (!digits) return "";
+  if (digits.length <= 4) return "****";
+  return `***${digits.slice(-4)}`;
 }
 
 function normalizeWakeText(value: string) {
@@ -93,13 +102,25 @@ export const whatsappService = {
       const apiUrl = asString(decryptSettingValue(keys.apiUrl, settings[keys.apiUrl]));
       const apiKey = asString(decryptSettingValue(keys.apiKey, settings[keys.apiKey]));
       const instance = asString(settings[keys.instance]);
+      const authorizedPhone = normalizeWhatsAppPhone(asString(settings[keys.authorizedPhone]));
       if (apiUrl || apiKey || instance) {
         return {
           apiUrl,
           apiKey,
           instance,
           autoReply: asBoolean(settings[keys.autoReply]),
+          authorizedPhone,
           source: "settings"
+        };
+      }
+      if (authorizedPhone) {
+        return {
+          apiUrl: env.EVOLUTION_API_URL,
+          apiKey: env.EVOLUTION_API_KEY,
+          instance: env.EVOLUTION_INSTANCE,
+          autoReply: env.WHATSAPP_AUTO_REPLY,
+          authorizedPhone,
+          source: "env"
         };
       }
     }
@@ -108,6 +129,7 @@ export const whatsappService = {
       apiKey: env.EVOLUTION_API_KEY,
       instance: env.EVOLUTION_INSTANCE,
       autoReply: env.WHATSAPP_AUTO_REPLY,
+      authorizedPhone: "",
       source: "env"
     };
   },
@@ -127,7 +149,9 @@ export const whatsappService = {
       instanceConfigured: Boolean(config.instance),
       instance: config.instance || "",
       apiUrl: config.apiUrl || "",
-      apiKeyMasked: maskSecret(config.apiKey)
+      apiKeyMasked: maskSecret(config.apiKey),
+      authorizedSenderConfigured: Boolean(config.authorizedPhone),
+      authorizedSenderMasked: maskPhone(config.authorizedPhone)
     };
   },
   async getConfig(userId: string) {
@@ -163,7 +187,38 @@ export const whatsappService = {
     return this.status(userId);
   },
   isValidPhone(phone: string) {
-    return /^\d{10,15}$/.test(phone);
+    return /^\d{10,15}$/.test(normalizeWhatsAppPhone(phone));
+  },
+  async authorizeSender(userId: string, phone: string) {
+    const normalized = normalizeWhatsAppPhone(phone);
+    if (!this.isValidPhone(normalized)) {
+      return { status: "invalid_phone" as const, message: "Numero deve conter DDI e entre 10 e 15 digitos." };
+    }
+    await prisma.setting.upsert({
+      where: { userId_key: { userId, key: keys.authorizedPhone } },
+      update: { value: normalized },
+      create: { userId, key: keys.authorizedPhone, value: normalized }
+    });
+    await writeSystemLog({
+      userId,
+      module: "whatsapp",
+      action: "sender_authorized",
+      message: "Remetente WhatsApp autorizado",
+      metadata: { phoneMasked: maskPhone(normalized) } as never
+    });
+    return { status: "success" as const, configured: true, phoneMasked: maskPhone(normalized) };
+  },
+  async revokeAuthorizedSender(userId: string) {
+    await prisma.setting.deleteMany({ where: { userId, key: keys.authorizedPhone } });
+    await writeSystemLog({ userId, module: "whatsapp", action: "sender_revoked", message: "Remetente WhatsApp revogado" });
+    return { status: "success" as const, configured: false, phoneMasked: "" };
+  },
+  async resolveAuthorizedUserId(phone: string) {
+    const normalized = normalizeWhatsAppPhone(phone);
+    if (!this.isValidPhone(normalized)) return null;
+    const rows = await prisma.setting.findMany({ where: { key: keys.authorizedPhone }, select: { userId: true, value: true } });
+    const matches = rows.filter((row) => normalizeWhatsAppPhone(asString(row.value)) === normalized).map((row) => row.userId).filter((id): id is string => Boolean(id));
+    return matches.length === 1 ? matches[0] : null;
   },
   extractInbound(payload: unknown) {
     const body = (payload || {}) as Record<string, any>;
@@ -186,9 +241,10 @@ export const whatsappService = {
     const mimeType = detectedMimeType || (audio ? "audio/ogg" : "");
     const fromJarvis = Boolean(body?.jarvisAutoReply || body?.data?.key?.fromMe || body?.key?.fromMe);
     const isGroup = phone.includes("@g.us");
+    const messageId = String(body?.data?.key?.id ?? body?.key?.id ?? body?.data?.messageId ?? body?.messageId ?? body?.id ?? "").trim() || null;
     const attachment = detectAttachment(message, body);
     const hasAudio = Boolean(audio || (mimeType && mimeType.startsWith("audio/") && !attachment.hasAttachment));
-    return { phone, cleanPhone: normalizePhone(phone), text, mediaUrl, base64, mimeType, fromJarvis, isGroup, hasAudio, attachment };
+    return { phone, cleanPhone: normalizeWhatsAppPhone(phone), messageId, text, mediaUrl, base64, mimeType, fromJarvis, isGroup, hasAudio, attachment };
   },
   hasWakePhrase(text: string) {
     return normalizeWakeText(text).includes("ei jarvis");

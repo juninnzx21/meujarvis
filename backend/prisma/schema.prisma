@@ -325,6 +325,8 @@ model Notification {
   title     String
   message   String
   type      NotificationType @default(info)
+  actionType String?
+  actionPayload Json?
   readAt    DateTime?
   createdAt DateTime         @default(now())
   user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -399,6 +401,7 @@ model HomeAssistantDevice {
 
 model WhatsAppMessage {
   id         String            @id @default(cuid())
+  messageId  String?           @unique
   userId     String?
   phone      String
   direction  WhatsAppDirection
@@ -557,6 +560,12 @@ model FinancialObligation {
   installmentNumber   Int?
   installmentTotal    Int?
   paidAt              DateTime?
+  reminderAt          DateTime?
+  reminderSentAt      DateTime?
+  reminderChannels    String[]                  @default([])
+  whatsappPhone       String?
+  whatsappReminderStatus String?
+  lastReminderError   String?
   source              FinancialPlanSnapshotSource @default(manual)
   notes               String?
   metadata            Json?

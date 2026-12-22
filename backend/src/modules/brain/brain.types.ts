@@ -6,6 +6,7 @@ export type BrainIntent =
   | "system.status"
   | "task.create"
   | "task.query"
+  | "daily.summary"
   | "memory.query"
   | "memory.create"
   | "finance.query"

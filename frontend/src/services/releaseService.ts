@@ -13,7 +13,7 @@ export type ReleaseStatus = {
 
 const installVersionKey = "jarvis_install_version";
 
-export const CURRENT_RELEASE_VERSION = import.meta.env.VITE_APP_VERSION || "2.0.0";
+export const CURRENT_RELEASE_VERSION = import.meta.env.VITE_APP_VERSION || "2.1.0";
 
 export function detectInstallPlatform(): InstallPlatform {
   const agent = navigator.userAgent.toLowerCase();
@@ -88,3 +88,4 @@ export async function updatePwa() {
   }
   window.location.reload();
 }
+

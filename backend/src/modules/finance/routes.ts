@@ -8,7 +8,9 @@ import { financialAssistantService } from "../../services/financialAssistantServ
 import { financeLedgerService } from "../../services/financeLedgerService.js";
 import { financeIntegrationService } from "../../services/financeIntegrationService.js";
 import { financialPlanningService } from "../../services/financialPlanningService.js";
+import { createNotification } from "../../services/notificationService.js";
 import { statementImportService } from "../../services/statementImportService.js";
+import { whatsappService } from "../../services/whatsappService.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 
 const router = Router();
@@ -126,7 +128,24 @@ const obligationSchema = z.object({
   installmentNumber: z.coerce.number().int().positive().optional().nullable(),
   installmentTotal: z.coerce.number().int().positive().optional().nullable(),
   paidAt: z.string().max(40).optional().nullable(),
-  notes: z.string().max(1000).optional().nullable()
+  notes: z.string().max(1000).optional().nullable(),
+  reminderAt: z.string().datetime().optional().nullable(),
+  reminderChannels: z.array(z.enum(["app", "whatsapp"])).max(2).optional(),
+  whatsappPhone: z.string().regex(/^\d{10,15}$/, "Informe o WhatsApp com DDI e DDD.").optional().nullable()
+});
+
+const reminderSchema = z.object({
+  reminderAt: z.string().datetime(),
+  reminderChannels: z.array(z.enum(["app", "whatsapp"])).min(1).max(2).default(["app"]),
+  whatsappPhone: z.string().regex(/^\d{10,15}$/, "Informe o WhatsApp com DDI e DDD.").optional().nullable()
+});
+
+const whatsappConfirmationSchema = z.object({ confirmed: z.literal(true) });
+
+const paymentConfirmationSchema = z.object({
+  paidAt: z.string().datetime().optional(),
+  sendWhatsApp: z.boolean().default(false),
+  confirmed: z.boolean().default(false)
 });
 
 const planningImportSchema = z.object({
@@ -206,6 +225,71 @@ router.post("/planning/obligations", validate(obligationSchema), asyncHandler(as
 }));
 router.patch("/planning/obligations/:id", validate(obligationSchema.partial().omit({ sourceKey: true })), asyncHandler(async (req, res) => {
   res.json({ obligation: await financialPlanningService.updateObligation(req.user!.id, pathParam(req.params.id), req.body) });
+}));
+router.post("/planning/obligations/:id/reminder", validate(reminderSchema), asyncHandler(async (req, res) => {
+  const obligation = await financialPlanningService.updateObligation(req.user!.id, pathParam(req.params.id), req.body);
+  res.json({ obligation, whatsappRequiresConfirmation: obligation.reminderChannels.includes("whatsapp") });
+}));
+router.post("/planning/obligations/:id/whatsapp-reminder", validate(whatsappConfirmationSchema), asyncHandler(async (req, res) => {
+  const obligation = await financialPlanningService.getObligation(req.user!.id, pathParam(req.params.id));
+  if (obligation.status !== "pending") return res.status(409).json({ message: "Este compromisso nao esta pendente." });
+  if (!obligation.whatsappPhone || !obligation.reminderChannels.includes("whatsapp")) {
+    return res.status(400).json({ message: "Configure o canal WhatsApp e o numero do destinatario antes de enviar." });
+  }
+  const message = [
+    "🤖 JARVIS • Lembrete de pagamento",
+    "",
+    `Credor: ${obligation.creditor}`,
+    `Compromisso: ${obligation.description}`,
+    `Valor: ${Number(obligation.amount).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`,
+    obligation.dueDate ? `Vencimento: ${obligation.dueDate.toLocaleDateString("pt-BR")}` : "Vencimento: nao informado",
+    "",
+    "Confirme no JARVIS quando o pagamento for realizado."
+  ].join("\n");
+  try {
+    const result = await whatsappService.send(obligation.whatsappPhone, message, req.user!.id);
+    if (result.status !== "success") {
+      await prisma.financialObligation.update({ where: { id: obligation.id }, data: { whatsappReminderStatus: "failed", lastReminderError: result.message?.slice(0, 300) ?? "Falha no envio" } });
+      return res.status(502).json(result);
+    }
+    await financialPlanningService.updateObligation(req.user!.id, obligation.id, { whatsappPhone: obligation.whatsappPhone });
+    await prisma.financialObligation.update({ where: { id: obligation.id }, data: { whatsappReminderStatus: "sent", lastReminderError: null } });
+    res.json({ status: "sent", result });
+  } catch (error) {
+    await prisma.financialObligation.update({ where: { id: obligation.id }, data: { whatsappReminderStatus: "failed", lastReminderError: error instanceof Error ? error.message.slice(0, 300) : "Falha no envio" } });
+    throw error;
+  }
+}));
+router.post("/planning/obligations/:id/confirm-payment", validate(paymentConfirmationSchema), asyncHandler(async (req, res) => {
+  const obligation = await financialPlanningService.getObligation(req.user!.id, pathParam(req.params.id));
+  if (req.body.sendWhatsApp && !req.body.confirmed) return res.status(409).json({ message: "Confirme o envio da confirmacao pelo WhatsApp." });
+  if (req.body.sendWhatsApp && (!obligation.whatsappPhone || !obligation.reminderChannels.includes("whatsapp"))) {
+    return res.status(400).json({ message: "Configure o WhatsApp deste compromisso antes de confirmar o pagamento por mensagem." });
+  }
+  const paid = await financialPlanningService.confirmPayment(req.user!.id, obligation.id, req.body.paidAt);
+  await createNotification({
+    userId: req.user!.id,
+    title: "Pagamento confirmado",
+    message: `${paid.creditor}: ${paid.description} foi marcado como pago.`,
+    type: "success"
+  });
+  let whatsapp: unknown = null;
+  if (req.body.sendWhatsApp) {
+    const message = [
+      "✅ JARVIS • Pagamento confirmado",
+      "",
+      `Credor: ${paid.creditor}`,
+      `Compromisso: ${paid.description}`,
+      `Valor: ${Number(paid.amount).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}`,
+      `Pago em: ${(paid.paidAt ?? new Date()).toLocaleDateString("pt-BR")}`
+    ].join("\n");
+    const whatsappPhone = obligation.whatsappPhone;
+    if (!whatsappPhone) return res.status(400).json({ message: "Configure o numero do WhatsApp antes de confirmar o pagamento por mensagem." });
+    whatsapp = await whatsappService.send(whatsappPhone, message, req.user!.id);
+    if ((whatsapp as { status?: string }).status !== "success") return res.status(502).json({ message: "Pagamento marcado, mas o WhatsApp nao confirmou o envio.", obligation: paid, whatsapp });
+    await prisma.financialObligation.update({ where: { id: obligation.id }, data: { whatsappReminderStatus: "sent", lastReminderError: null } });
+  }
+  res.json({ obligation: paid, whatsapp });
 }));
 router.get("/planning/snapshots", asyncHandler(async (req, res) => {
   res.json({ snapshots: await financialPlanningService.listSnapshots(req.user!.id) });

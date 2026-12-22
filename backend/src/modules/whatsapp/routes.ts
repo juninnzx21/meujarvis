@@ -1,7 +1,8 @@
 import { Router } from "express";
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { authMiddleware } from "../../middlewares/auth.js";
+import { env } from "../../config/env.js";
 import { validate } from "../../middlewares/validate.js";
 import { brainService } from "../brain/brain.service.js";
 import { prisma } from "../../prisma/client.js";
@@ -81,6 +82,13 @@ function maskPhoneForLog(phone: string) {
   return `***${digits.slice(-4)}`;
 }
 
+function hasValidWebhookSecret(received: string | undefined, expected: string) {
+  if (!received || !expected) return false;
+  const receivedBuffer = Buffer.from(received);
+  const expectedBuffer = Buffer.from(expected);
+  return receivedBuffer.length === expectedBuffer.length && timingSafeEqual(receivedBuffer, expectedBuffer);
+}
+
 async function loadWhatsAppConversation(userId: string, phone: string, firstMessage: string) {
   const phoneHash = createHash("sha256").update(phone.replace(/\D/g, "")).digest("hex").slice(0, 24);
   const key = `whatsapp_conversation_${phoneHash}`;
@@ -107,6 +115,11 @@ const configSchema = z.object({
   autoReply: z.boolean().default(false)
 });
 
+const authorizedSenderSchema = z.object({
+  phone: z.string().min(10),
+  confirmed: z.boolean().optional()
+});
+
 const instanceSchema = z.object({
   instanceName: z.string().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/, "Use apenas letras, numeros, hifen ou underline.")
 });
@@ -126,6 +139,17 @@ router.put("/config", authMiddleware, validate(configSchema), asyncHandler(async
 }));
 router.delete("/config", authMiddleware, asyncHandler(async (req, res) => {
   res.json(await whatsappService.clearConfig(req.user!.id));
+}));
+router.get("/authorized-sender", authMiddleware, asyncHandler(async (req, res) => {
+  const status = await whatsappService.status(req.user!.id);
+  res.json({ configured: status.authorizedSenderConfigured, phoneMasked: status.authorizedSenderMasked });
+}));
+router.put("/authorized-sender", authMiddleware, validate(authorizedSenderSchema), asyncHandler(async (req, res) => {
+  if (!req.body.confirmed) return res.status(409).json({ message: "Autorizar um remetente exige confirmacao explicita." });
+  res.json(await whatsappService.authorizeSender(req.user!.id, req.body.phone));
+}));
+router.delete("/authorized-sender", authMiddleware, asyncHandler(async (req, res) => {
+  res.json(await whatsappService.revokeAuthorizedSender(req.user!.id));
 }));
 router.post("/test-connection", authMiddleware, asyncHandler(async (req, res) => res.json(await whatsappService.testConnection(req.user!.id))));
 router.post("/configure-webhook", authMiddleware, asyncHandler(async (req, res) => {
@@ -184,173 +208,124 @@ router.post("/send", authMiddleware, validate(z.object({ phone: z.string().regex
 }));
 
 router.post("/webhook", asyncHandler(async (req, res) => {
+  const webhookSecret = req.get("x-jarvis-webhook-secret") ?? req.get("x-evolution-webhook-secret") ?? req.get("x-webhook-secret");
+  if (!env.EVOLUTION_WEBHOOK_SECRET) {
+    await writeSystemLog({ level: "warning", module: "whatsapp", action: "webhook_authentication_unconfigured", message: "Webhook WhatsApp bloqueado: segredo de origem nao configurado" });
+    res.status(503).json({ received: false, ignored: "webhook_authentication_unconfigured", message: "O webhook está bloqueado até que a origem da Evolution API seja autenticada." });
+    return;
+  }
+  if (!hasValidWebhookSecret(webhookSecret, env.EVOLUTION_WEBHOOK_SECRET)) {
+    await writeSystemLog({ level: "warning", module: "whatsapp", action: "webhook_authentication_failed", message: "Webhook WhatsApp rejeitado: origem nao autenticada" });
+    res.status(401).json({ received: false, ignored: "webhook_authentication_failed" });
+    return;
+  }
   const inbound = whatsappService.extractInbound(req.body);
-  const admin = await prisma.user.findFirst({ where: { role: "admin" } });
+  if (inbound.messageId) {
+    const previous = await prisma.whatsAppMessage.findUnique({ where: { messageId: inbound.messageId } });
+    if (previous) {
+      await writeSystemLog({ userId: previous.userId ?? undefined, level: "warning", module: "whatsapp", action: "webhook_duplicate", message: "Webhook WhatsApp duplicado ignorado", metadata: { messageId: inbound.messageId, phoneMasked: maskPhoneForLog(inbound.cleanPhone || inbound.phone) } as never });
+      res.json({ received: true, duplicate: true, ignored: "duplicate_message", processedText: false });
+      return;
+    }
+  }
+
+  const ownerId = await whatsappService.resolveAuthorizedUserId(inbound.cleanPhone);
+  if (!ownerId) {
+    try {
+      await prisma.whatsAppMessage.create({ data: { messageId: inbound.messageId, userId: null, phone: inbound.phone, content: inbound.text || "", direction: "inbound", status: "ignored_sender_not_authorized", rawPayload: redactSensitive(req.body) as never } });
+    } catch (error) {
+      if (!inbound.messageId || (error as { code?: string }).code !== "P2002") throw error;
+    }
+    await writeSystemLog({ level: "warning", module: "whatsapp", action: "webhook_unauthorized_sender", message: "Webhook WhatsApp ignorado: remetente nao autorizado", metadata: { messageId: inbound.messageId, phoneMasked: maskPhoneForLog(inbound.cleanPhone || inbound.phone) } as never });
+    res.json({ received: true, ignored: "sender_not_authorized", processedText: false });
+    return;
+  }
+
   let content = inbound.text;
   let transcriptionStatus = "";
   let statementImportId = "";
   let wakePhraseDetected = whatsappService.hasWakePhrase(content);
 
-  if (!content && inbound.hasAudio && !inbound.attachment.hasAttachment && admin) {
-    const transcription = await whatsappService.transcribeInboundAudio(req.body, admin.id);
+  if (!content && inbound.hasAudio && !inbound.attachment.hasAttachment) {
+    const transcription = await whatsappService.transcribeInboundAudio(req.body, ownerId);
     content = transcription.text;
     transcriptionStatus = transcription.status;
     wakePhraseDetected = whatsappService.hasWakePhrase(content);
   }
 
   await writeSystemLog({
-    userId: admin?.id,
+    userId: ownerId,
     module: "whatsapp",
     action: "webhook_received",
     message: "Webhook WhatsApp recebido",
-    metadata: {
-      phoneMasked: maskPhoneForLog(inbound.cleanPhone || inbound.phone),
-      hasText: Boolean(content),
-      hasAttachment: inbound.attachment.hasAttachment,
-      hasAudio: inbound.hasAudio,
-      fromMe: inbound.fromJarvis,
-      isGroup: inbound.isGroup,
-      wakePhraseDetected
-    } as never
+    metadata: { phoneMasked: maskPhoneForLog(inbound.cleanPhone || inbound.phone), hasText: Boolean(content), hasAttachment: inbound.attachment.hasAttachment, hasAudio: inbound.hasAudio, fromMe: inbound.fromJarvis, isGroup: inbound.isGroup, wakePhraseDetected, messageId: inbound.messageId } as never
   });
 
-  await prisma.whatsAppMessage.create({
-    data: {
-      userId: admin?.id,
-      phone: inbound.phone,
-      content: content || (inbound.hasAudio ? "[audio recebido sem transcricao]" : inbound.attachment.hasAttachment ? "[arquivo recebido sem wake phrase]" : ""),
-      direction: "inbound",
-      status: wakePhraseDetected ? "received" : "ignored_wake_phrase_required",
-      rawPayload: redactSensitive(req.body) as never
+  try {
+    await prisma.whatsAppMessage.create({ data: { messageId: inbound.messageId, userId: ownerId, phone: inbound.phone, content: content || (inbound.hasAudio ? "[audio recebido sem transcricao]" : inbound.attachment.hasAttachment ? "[arquivo recebido sem wake phrase]" : ""), direction: "inbound", status: wakePhraseDetected ? "received" : "ignored_wake_phrase_required", rawPayload: redactSensitive(req.body) as never } });
+  } catch (error) {
+    if (inbound.messageId && (error as { code?: string }).code === "P2002") {
+      res.json({ received: true, duplicate: true, ignored: "duplicate_message", processedText: false });
+      return;
     }
-  });
+    throw error;
+  }
 
   if (!wakePhraseDetected || inbound.fromJarvis || inbound.isGroup) {
-    await writeSystemLog({
-      userId: admin?.id,
-      level: "warning",
-      module: "whatsapp",
-      action: "webhook_ignored",
-      message: !wakePhraseDetected
-        ? "Webhook WhatsApp ignorado: frase ei jarvis ausente"
-        : inbound.fromJarvis
-          ? "Webhook WhatsApp ignorado: mensagem enviada pelo proprio numero"
-          : "Webhook WhatsApp ignorado: mensagem de grupo",
-      metadata: {
-        phoneMasked: maskPhoneForLog(inbound.cleanPhone || inbound.phone),
-        reason: !wakePhraseDetected ? "wake_phrase_required" : inbound.fromJarvis ? "from_me" : "group_message",
-        hasAttachment: inbound.attachment.hasAttachment,
-        hasAudio: inbound.hasAudio
-      } as never
-    });
+    await writeSystemLog({ userId: ownerId, level: "warning", module: "whatsapp", action: "webhook_ignored", message: !wakePhraseDetected ? "Webhook WhatsApp ignorado: frase ei jarvis ausente" : inbound.fromJarvis ? "Webhook WhatsApp ignorado: mensagem enviada pelo proprio numero" : "Webhook WhatsApp ignorado: mensagem de grupo", metadata: { phoneMasked: maskPhoneForLog(inbound.cleanPhone || inbound.phone), reason: !wakePhraseDetected ? "wake_phrase_required" : inbound.fromJarvis ? "from_me" : "group_message", hasAttachment: inbound.attachment.hasAttachment, hasAudio: inbound.hasAudio, messageId: inbound.messageId } as never });
     res.json({ received: true, ignored: "wake_phrase_required", processedText: false, transcriptionStatus: transcriptionStatus || undefined });
     return;
   }
 
   content = whatsappService.stripWakePhrase(content);
-  await writeSystemLog({
-    userId: admin?.id,
-    module: "whatsapp",
-    action: "webhook_processing",
-    message: "Webhook WhatsApp processando comando com ei jarvis",
-    metadata: {
-      phoneMasked: maskPhoneForLog(inbound.cleanPhone || inbound.phone),
-      hasAttachment: inbound.attachment.hasAttachment,
-      hasAudio: inbound.hasAudio,
-      contentLength: content.length
-    } as never
-  });
+  await writeSystemLog({ userId: ownerId, module: "whatsapp", action: "webhook_processing", message: "Webhook WhatsApp processando comando com ei jarvis", metadata: { phoneMasked: maskPhoneForLog(inbound.cleanPhone || inbound.phone), hasAttachment: inbound.attachment.hasAttachment, hasAudio: inbound.hasAudio, contentLength: content.length, messageId: inbound.messageId } as never });
 
-  if (admin && inbound.attachment.hasAttachment) {
-    const file = await whatsappService.downloadInboundAttachment(req.body, admin.id);
+  if (inbound.attachment.hasAttachment) {
+    const file = await whatsappService.downloadInboundAttachment(req.body, ownerId);
     if (file.status === "success") {
-      const statement = await statementImportService.uploadFromWhatsApp(admin.id, {
-        fileName: file.fileName,
-        content: file.content,
-        phone: inbound.cleanPhone,
-        confirmedAccount: false
-      });
+      const statement = await statementImportService.uploadFromWhatsApp(ownerId, { fileName: file.fileName, content: file.content, phone: inbound.cleanPhone, confirmedAccount: false });
       statementImportId = statement.id;
-      await writeSystemLog({
-        userId: admin.id,
-        module: "whatsapp",
-        action: "statement_preview_created",
-        message: "Previa de extrato criada via WhatsApp",
-        metadata: {
-          statementImportId: statement.id,
-          fileType: statement.fileType,
-          totalRows: statement.totalRows,
-          phoneMasked: maskPhoneForLog(inbound.cleanPhone || inbound.phone)
-        } as never
-      });
-      await safeSendWhatsApp(
-        inbound.cleanPhone || inbound.phone,
-        `Recebi seu extrato. Detectei ${statement.fileType.toUpperCase()}, ${statement.bankNameDetected ?? "banco em revisao"}, conta ${statement.accountDetected ?? "a confirmar"} e ${statement.totalRows} movimentacoes. Preparei uma previa segura antes de importar: /finance/import/${statement.id}/review`,
-        admin.id
-      );
+      await writeSystemLog({ userId: ownerId, module: "whatsapp", action: "statement_preview_created", message: "Previa de extrato criada via WhatsApp", metadata: { statementImportId: statement.id, fileType: statement.fileType, totalRows: statement.totalRows, phoneMasked: maskPhoneForLog(inbound.cleanPhone || inbound.phone) } as never });
+      await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, `Recebi seu extrato. Detectei ${statement.fileType.toUpperCase()}, ${statement.bankNameDetected ?? "banco em revisao"}, conta ${statement.accountDetected ?? "a confirmar"} e ${statement.totalRows} movimentacoes. Preparei uma previa segura antes de importar: /finance/import/${statement.id}/review`, ownerId);
     } else if (file.status !== "no_attachment") {
-      await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, file.message ?? "Recebi o arquivo, mas nao consegui ler com seguranca. Envie OFX ou CSV.", admin.id);
+      await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, file.message ?? "Recebi o arquivo, mas nao consegui ler com seguranca. Envie OFX ou CSV.", ownerId);
     }
   }
-  if (admin) {
-    const config = await whatsappService.runtimeConfig(admin.id);
-    if (config.autoReply && content) {
-      const reportKind = reportKindFromText(content);
-      if (reportKind) {
-        const report = await buildReport(admin.id, reportKind);
-        const reportMessage = formatReportForWhatsApp(reportKind, report);
-        await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, reportMessage, admin.id);
-        await writeSystemLog({
-          userId: admin.id,
-          module: "reports",
-          action: "whatsapp_delivery",
-          message: "Relatorio solicitado pelo WhatsApp enviado",
-          metadata: { reportKind, phoneMasked: maskPhoneForLog(inbound.cleanPhone || inbound.phone) } as never
-        });
+
+  const config = await whatsappService.runtimeConfig(ownerId);
+  if (config.autoReply && content) {
+    const reportKind = reportKindFromText(content);
+    if (reportKind) {
+      const report = await buildReport(ownerId, reportKind);
+      await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, formatReportForWhatsApp(reportKind, report), ownerId);
+      await writeSystemLog({ userId: ownerId, module: "reports", action: "whatsapp_delivery", message: "Relatorio solicitado pelo WhatsApp enviado", metadata: { reportKind, phoneMasked: maskPhoneForLog(inbound.cleanPhone || inbound.phone) } as never });
+    } else {
+      const financeReply = await financeIntegrationService.handleWhatsAppText(ownerId, content);
+      if (financeReply) {
+        await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, financeReply, ownerId);
       } else {
-        const financeReply = await financeIntegrationService.handleWhatsAppText(admin.id, content);
-        if (financeReply) {
-          await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, financeReply, admin.id);
-        } else {
         const localReply = await getLocalWhatsAppReply(content);
-        const whatsappConversation = localReply ? null : await loadWhatsAppConversation(admin.id, inbound.cleanPhone || inbound.phone, content);
+        const whatsappConversation = localReply ? null : await loadWhatsAppConversation(ownerId, inbound.cleanPhone || inbound.phone, content);
         if (whatsappConversation) await prisma.message.create({ data: { conversationId: whatsappConversation.conversation.id, role: "user", content } });
         const response: { reply: string; sources?: Array<{ type: string; title: string; url?: string }> } = localReply
           ? { reply: localReply, sources: [] }
-          : await withTimeout<{ reply: string; sources?: Array<{ type: string; title: string; url?: string }> }>(
-            brainService.ask({ userId: admin.id, message: content, source: "whatsapp", mode: "quick", allowExternalAI: true, allowTools: true, history: whatsappConversation?.history }).then((result) => ({ reply: result.reply, sources: result.usedSources })),
-            50000,
-            { reply: "A pesquisa ou resposta demorou mais que o limite. Tente novamente em instantes.", sources: [] }
-          );
+          : await withTimeout<{ reply: string; sources?: Array<{ type: string; title: string; url?: string }> }>(brainService.ask({ userId: ownerId, message: content, source: "whatsapp", mode: "quick", allowExternalAI: true, allowTools: true, history: whatsappConversation?.history }).then((result) => ({ reply: result.reply, sources: result.usedSources })), 50000, { reply: "A pesquisa ou resposta demorou mais que o limite. Tente novamente em instantes.", sources: [] });
         const webSources = (response.sources ?? []).filter((source) => source.type === "web" && source.url).slice(0, 3);
-        const messageWithSources = webSources.length
-          ? `${response.reply}\n\nFontes consultadas:\n${webSources.map((source) => `• ${source.title}: ${source.url}`).join("\n")}`
-          : response.reply;
+        const messageWithSources = webSources.length ? `${response.reply}\n\nFontes consultadas:\n${webSources.map((source) => `• ${source.title}: ${source.url}`).join("\n")}` : response.reply;
         if (whatsappConversation) await prisma.message.create({ data: { conversationId: whatsappConversation.conversation.id, role: "assistant", content: messageWithSources, metadata: { source: "whatsapp", usedSources: webSources } } });
-        await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, messageWithSources, admin.id);
+        await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, messageWithSources, ownerId);
       }
-      }
-    } else if (inbound.hasAudio && !content) {
-      await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, "Recebi seu audio, mas nao consegui transcrever agora. Pode me enviar em texto?", admin.id);
-    } else {
-      await writeSystemLog({
-        userId: admin.id,
-        level: "warning",
-        module: "whatsapp",
-        action: "auto_reply_disabled",
-        message: "Comando WhatsApp recebido, mas resposta automatica esta desativada",
-        metadata: {
-          phoneMasked: maskPhoneForLog(inbound.cleanPhone || inbound.phone),
-          processedText: Boolean(content)
-        } as never
-      });
     }
+  } else if (inbound.hasAudio && !content) {
+    await safeSendWhatsApp(inbound.cleanPhone || inbound.phone, "Recebi seu audio, mas nao consegui transcrever agora. Pode me enviar em texto?", ownerId);
+  } else {
+    await writeSystemLog({ userId: ownerId, level: "warning", module: "whatsapp", action: "auto_reply_disabled", message: "Comando WhatsApp recebido, mas resposta automatica esta desativada", metadata: { phoneMasked: maskPhoneForLog(inbound.cleanPhone || inbound.phone), processedText: Boolean(content) } as never });
   }
   res.json({ received: true, processedText: Boolean(content), statementImportId: statementImportId || undefined, transcriptionStatus: transcriptionStatus || undefined });
 }));
 
 router.get("/messages", authMiddleware, asyncHandler(async (req, res) => {
-  const messages = await prisma.whatsAppMessage.findMany({ where: { OR: [{ userId: req.user!.id }, { userId: null }] }, orderBy: { createdAt: "desc" }, take: 100 });
+  const messages = await prisma.whatsAppMessage.findMany({ where: { userId: req.user!.id }, orderBy: { createdAt: "desc" }, take: 100 });
   res.json({ messages });
 }));
 

@@ -67,7 +67,7 @@ export function InstallPage() {
 
   return (
     <main className="install-page">
-      <div className="install-page__top"><Link to="/login" className="install-brand"><span><Bot size={22} /></span><strong>JARVIS <small>2.0 · HOME AI</small></strong></Link><Link to="/login" className="install-login">Entrar <ArrowRight size={16} /></Link></div>
+      <div className="install-page__top"><Link to="/login" className="install-brand"><span><Bot size={22} /></span><strong>JARVIS <small>2.1 · HOME AI</small></strong></Link><Link to="/login" className="install-login">Entrar <ArrowRight size={16} /></Link></div>
       <section className="install-hero">
         <div className="install-hero__copy">
           <p className="install-eyebrow"><Sparkles size={15} /> SEU ASSISTENTE, A UM TOQUE</p>
@@ -99,4 +99,5 @@ export function InstallPage() {
     </main>
   );
 }
+
 

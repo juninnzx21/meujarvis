@@ -64,6 +64,26 @@ function configuredStatus(configured: boolean, degraded = false) {
   return configured ? "configured" : "not_configured";
 }
 
+/**
+ * Integration diagnostics must never hold the request open indefinitely when
+ * an external provider, private VPN endpoint or webhook is offline.  A
+ * timed-out check is reported as degraded instead of turning the whole page
+ * into a network error.
+ */
+async function withDiagnosticTimeout<T>(task: Promise<T>, timeoutMs = 5_000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      task,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("integration diagnostic timeout")), timeoutMs);
+      })
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export function sanitizeIntegrationConfig(config: Record<string, unknown>) {
   return Object.fromEntries(Object.entries(config).map(([key, value]) => {
     if (/(apiKey|token|secret|password|jwt|authorization|basicAuthPassword)/i.test(key)) {
@@ -266,7 +286,7 @@ export const integrationConfigService = {
     const providers = await Promise.all(safeAuditProviders.map(async (provider) => {
       const startedAt = Date.now();
       try {
-        const result = await this.testProvider(userId, provider);
+        const result = await withDiagnosticTimeout(this.testProvider(userId, provider));
         const rawStatus = typeof result === "object" && result ? (result as { status?: unknown }).status : undefined;
         const status = typeof rawStatus === "string" ? rawStatus : "unknown";
         return {

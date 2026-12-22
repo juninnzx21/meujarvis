@@ -22,6 +22,7 @@ desktop/renderer-dist/
 desktop/.npm-cache/
 desktop/.tmp/
 frontend/public/downloads/*.exe
+frontend/public/downloads/*.blockmap
 frontend/public/downloads/*.sha256.txt
 
 build/

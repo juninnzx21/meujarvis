@@ -6,15 +6,22 @@ export type DesktopCommandResult = {
   error?: string;
 };
 
-function looksLikeLocalCommand(command: string) {
-  const normalized = command
+/**
+ * The desktop bridge must receive only commands that clearly target the local
+ * computer. Without this guard, parseLocalCommand intentionally returns a
+ * safe "blocked" result for ordinary phrases such as "liste minhas tarefas",
+ * and the chat incorrectly turns them into desktop.action responses.
+ */
+export function shouldRouteToDesktop(command: string) {
+  const text = command
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("pt-BR")
-    .replace(/[,!?;:]/g, " ")
-    .replace(/\s+/g, " ")
+    .toLowerCase()
+    .replace(/^[\s,]*(?:jarvis)[\s,]*/, "")
     .trim();
-  return /^(?:jarvis\s+)?(?:abra|abrir|abre|inicie|iniciar|execute|executar|mostre|mostrar|liste|listar|crie|criar|edite|editar|exclua|excluir|apague|apagar|remova|remover|delete)\b/.test(normalized);
+  const localVerb = /^(?:abra|abrir|abre|inicie|iniciar|execute|executar|mostre|mostrar|liste|listar|crie|criar|edite|editar|exclua|excluir|apague|apagar)\b/.test(text);
+  const localTarget = /\b(?:arquivo|pasta|diretorio|aplicativo|programa|jogo|calculadora|calculator|notepad|bloco de notas|explorer|explorador|steam|rust|google|youtube|gmail|codex|documentos|downloads|desktop|area de trabalho|imagens|fotos|musicas|videos)\b/.test(text);
+  return localVerb && localTarget;
 }
 
 /**
@@ -24,14 +31,11 @@ function looksLikeLocalCommand(command: string) {
 export async function executeDesktopCommand(command: string): Promise<DesktopCommandResult | null> {
   const bridge = typeof window !== "undefined" ? window.jarvisDesktop : undefined;
   if (!bridge) return null;
-  // Somente comandos que parecem pedir uma ação local devem abrir o aviso de
-  // permissão. Perguntas normais continuam para o Brain remoto mesmo quando o
-  // usuário ainda não autorizou o controle do PC.
-  if (!loadJarvisPermissions().localControl && looksLikeLocalCommand(command)) {
+  if (!shouldRouteToDesktop(command)) return null;
+  if (!loadJarvisPermissions().localControl) {
     window.dispatchEvent(new Event("jarvis:permissions-needed"));
     return { handled: true, error: "Permita os comandos locais na tela de permissões do JARVIS antes de controlar este PC." };
   }
-  if (!loadJarvisPermissions().localControl) return null;
   try {
     const result = await bridge.executeLocalCommand(command);
     return result?.handled ? result : null;

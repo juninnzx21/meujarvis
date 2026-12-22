@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, session, shell, Tray } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, Notification, safeStorage, screen, session, shell, Tray } from "electron";
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, lstat, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
@@ -362,7 +362,10 @@ function showAssistant() {
 function createWindow() {
   windowRef = new BrowserWindow({
     width: 880, height: 760, minWidth: 380, minHeight: 540, show: false,
-    title: "JARVIS 2.0 Desktop", backgroundColor: "#050816", autoHideMenuBar: true,
+    title: "JARVIS 2.1 Desktop", backgroundColor: "#050816", autoHideMenuBar: true,
+    // Explicitly set the native window icon so Windows uses the JARVIS logo
+    // in the taskbar and Alt+Tab, not Electron's generic document icon.
+    icon: path.resolve(__dirname, "../assets/jarvis.ico"),
     // O preload usa apenas contextBridge/ipcRenderer e valida a origem em cada
     // handler. Mantemos isolamento de contexto e Node desativado na página,
     // mas deixamos o próprio preload fora do sandbox para funcionar também
@@ -479,6 +482,15 @@ if (!singleInstanceLock) {
     showAssistant();
     return true;
   });
+  ipcMain.handle("jarvis:notify", (event, input: unknown) => {
+    if (!trustedSender(event.sender) || event.senderFrame !== event.sender.mainFrame) return false;
+    const value = input && typeof input === "object" ? input as { title?: unknown; body?: unknown } : {};
+    const title = typeof value.title === "string" ? value.title.slice(0, 120) : "JARVIS";
+    const body = typeof value.body === "string" ? value.body.slice(0, 500) : "Você tem uma nova notificação.";
+    if (!Notification.isSupported()) return false;
+    new Notification({ title, body }).show();
+    return true;
+  });
   ipcMain.handle("jarvis:authorize-microphone", (event) => {
     if (!trustedSender(event.sender) || event.senderFrame !== event.sender.mainFrame) return false;
     microphoneAuthorizedUntil = Date.now() + 60_000;
@@ -512,4 +524,5 @@ app.on("will-quit", () => {
   globalShortcut.unregisterAll();
   rendererServer?.close();
 });
+
 

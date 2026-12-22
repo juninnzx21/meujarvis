@@ -4,6 +4,7 @@ import { publicIntegrationUrls } from "../../services/integrationConfigService.j
 import { n8nService } from "../../services/n8nService.js";
 import { whatsappService } from "../../services/whatsappService.js";
 import { homeAssistantService } from "../../services/homeAssistantService.js";
+import { financialPlanningService } from "../../services/financialPlanningService.js";
 import { findRelevantMemories } from "../../services/memorySearchService.js";
 import { redactSensitive } from "../../utils/redact.js";
 import type { BrainToolDefinition, BrainToolResult } from "./brain.types.js";
@@ -21,6 +22,8 @@ export const brainTools: BrainToolDefinition[] = [
   { name: "listTodayTasks", description: "Lista tarefas de hoje.", safety: "safe", category: "Tarefas" },
   { name: "listOverdueTasks", description: "Lista tarefas vencidas.", safety: "safe", category: "Tarefas" },
   { name: "summarizeFinance", description: "Resume saldos, entradas, saidas e pendencias.", safety: "safe", category: "Financeiro" },
+  { name: "listPendingObligations", description: "Lista compromissos financeiros pendentes, vencimentos e lembretes.", safety: "safe", category: "Financeiro" },
+  { name: "preparePaymentReminder", description: "Prepara um lembrete de pagamento; o envio externo exige confirmacao.", safety: "confirmation_required", category: "Financeiro" },
   { name: "createTransactionDraft", description: "Prepara lancamento financeiro, sem salvar confirmado.", safety: "confirmation_required", category: "Financeiro" },
   { name: "listPendingImports", description: "Lista importacoes pendentes de revisao.", safety: "safe", category: "Financeiro" },
   { name: "detectDuplicates", description: "Resume duplicatas de importacao.", safety: "safe", category: "Financeiro" },
@@ -75,6 +78,8 @@ export class ToolRegistryService {
         ]);
         return ok(tool, { accounts, pendingImports, pendingRows, requireImportReview: true });
       }
+      if (tool === "listPendingObligations") return ok(tool, await financialPlanningService.listObligations(userId, "pending"));
+      if (tool === "preparePaymentReminder") return { tool, status: "confirmation_required", message: "Posso preparar o lembrete, mas confirme credor, valor, vencimento, canal e numero do WhatsApp antes do envio." };
       if (tool === "listPendingImports") return ok(tool, await prisma.statementImport.findMany({ where: { userId, status: { in: ["uploaded", "parsed", "review_required"] } }, orderBy: { createdAt: "desc" }, take: 10 }));
       if (tool === "detectDuplicates") return ok(tool, await prisma.statementImportRow.count({ where: { import: { userId }, status: "duplicate" } }));
       if (tool === "searchDocuments") return ok(tool, await prisma.documentChunk.findMany({ where: { document: { userId }, contentRedacted: { contains: input.query || input.message || "", mode: "insensitive" } }, include: { document: true }, take: 8 }));
